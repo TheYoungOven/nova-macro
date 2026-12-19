@@ -51,42 +51,42 @@ LOOT = {
     "mythic_egg": ("Mythic Egg", "Hatches a mythic bee"),
     "star_treat": ("Star Treat", "Makes a bee gifted"),
     "diamond_egg": ("Diamond Egg", "Hatches a rare+ bee"),
-    "turpentine": ("Turpentine", "Top crafting material"),
+    "turpentine": ("Turpentine", ""),
     "atomic_treat": ("Atomic Treat", "Rerolls a bee's type"),
-    "swirled_wax": ("Swirled Wax", "Best beequip wax"),
-    "caustic_wax": ("Caustic Wax", "Beequip wax"),
+    "swirled_wax": ("Swirled Wax", ""),
+    "caustic_wax": ("Caustic Wax", ""),
     "star_jelly": ("Star Jelly", "Rerolls into a gifted bee"),
     "gold_egg": ("Gold Egg", "Hatches an epic+ bee"),
     "magic_bean": ("Magic Bean", "Plants a sprout"),
-    "cloud_vial": ("Cloud Vial", "Field boost cloud"),
-    "box_o_frogs": ("Box-O-Frogs", "Pops bubbles"),
-    "super_smoothie": ("Super Smoothie", "Big all-round buff"),
-    "purple_potion": ("Purple Potion", "Big buff"),
-    "tropical_drink": ("Tropical Drink", "Buff"),
-    "hard_wax": ("Hard Wax", "Beequip wax"),
-    "soft_wax": ("Soft Wax", "Beequip wax"),
+    "cloud_vial": ("Cloud Vial", ""),
+    "box_o_frogs": ("Box-O-Frogs", ""),
+    "super_smoothie": ("Super Smoothie", ""),
+    "purple_potion": ("Purple Potion", ""),
+    "tropical_drink": ("Tropical Drink", ""),
+    "hard_wax": ("Hard Wax", ""),
+    "soft_wax": ("Soft Wax", ""),
     "royal_jelly": ("Royal Jelly", "Rerolls a bee"),
-    "neonberry": ("Neonberry", "Bee XP"),
+    "neonberry": ("Neonberry", ""),
     "bitterberry": ("Bitterberry", "Bee bond"),
-    "moon_charm": ("Moon Charm", "Crafting"),
-    "glitter": ("Glitter", "Field boost"),
+    "moon_charm": ("Moon Charm", ""),
+    "glitter": ("Glitter", ""),
     "micro_converter": ("Micro-Converter", "Empties your bag"),
-    "field_dice": ("Field Dice", "Random field boost"),
-    "smooth_dice": ("Smooth Dice", "Field boost"),
-    "loaded_dice": ("Loaded Dice", "Field boost you choose"),
+    "field_dice": ("Field Dice", ""),
+    "smooth_dice": ("Smooth Dice", ""),
+    "loaded_dice": ("Loaded Dice", ""),
     "silver_egg": ("Silver Egg", "Hatches a rare+ bee"),
     "basic_egg": ("Basic Egg", "Hatches a bee"),
-    "enzymes": ("Enzymes", "Conversion buff, crafting"),
-    "oil": ("Oil", "Speed buff, crafting"),
+    "enzymes": ("Enzymes", ""),
+    "oil": ("Oil", ""),
     "glue": ("Glue", "Crafting"),
     "red_extract": ("Red Extract", "Crafting"),
     "blue_extract": ("Blue Extract", "Crafting"),
     "gumdrops": ("Gumdrops", "Goo on the field"),
-    "jelly_beans": ("Jelly Beans", "Bee bond"),
-    "stinger": ("Stinger", "Crafting, damage buff"),
+    "jelly_beans": ("Jelly Beans", ""),
+    "stinger": ("Stinger", ""),
     "coconut": ("Coconut", "Crafting"),
-    "whirligig": ("Whirligig", "Takes you to your hive"),
-    "honeysuckle": ("Honeysuckle", "Bee bond"),
+    "whirligig": ("Whirligig", ""),
+    "honeysuckle": ("Honeysuckle", ""),
     "pineapple": ("Pineapple", "Treat for bee XP"),
     "strawberry": ("Strawberry", "Treat for bee XP"),
     "blueberry": ("Blueberry", "Treat for bee XP"),
@@ -103,6 +103,30 @@ LOOT = {
     "gingerbread_bear": ("Gingerbread Bear", "Beesmas"),
     "honey": ("Honey", "Honey"),
 }
+# Which prizes each Memory Match game can give (from Natro Macro's memorymatch data).
+# Bits: 1 Normal, 2 Mega, 4 Night, 8 Extreme, 16 Winter.
+MM_BITS = {"normal": 1, "mega": 2, "night": 4, "extreme": 8, "winter": 16}
+MM_PRIZES = {"treat": 31, "sunflower_seed": 11, "blueberry": 11, "strawberry": 11, "pineapple": 11,
+             "royal_jelly": 11, "gumdrops": 27, "moon_charm": 7, "ticket": 31, "jelly_beans": 27,
+             "micro_converter": 31, "field_dice": 23, "magic_bean": 31, "oil": 15, "enzymes": 15, "glitter": 31,
+             "night_bell": 21, "glue": 22, "red_extract": 10, "blue_extract": 10, "stinger": 14, "coconut": 10,
+             "star_jelly": 30, "tropical_drink": 26, "cloud_vial": 8, "soft_wax": 16, "hard_wax": 16,
+             "swirled_wax": 16, "honeysuckle": 16, "super_smoothie": 16, "smooth_dice": 16, "neonberry": 16,
+             "gingerbread_bear": 16, "silver_egg": 16, "gold_egg": 24, "diamond_egg": 25}
+MM_DEFAULT_TIERS = [["diamond_egg", "star_jelly"], ["gold_egg", "swirled_wax", "super_smoothie"],
+                    ["cloud_vial", "magic_bean", "neonberry", "hard_wax"], ["glitter", "moon_charm", "smooth_dice"],
+                    ["royal_jelly", "field_dice", "tropical_drink", "silver_egg"],
+                    ["oil", "enzymes", "glue", "red_extract", "blue_extract"],
+                    ["micro_converter", "ticket", "night_bell", "soft_wax"]]
+MM_DEFAULT_TIERS += [[k] for k in MM_PRIZES if not any(k in t for t in MM_DEFAULT_TIERS)]
+
+
+def mm_prizes(game=None):
+    """Prize keys a Memory Match game can give (all games if game is None)."""
+    bit = MM_BITS.get(game, 31)
+    return {k: LOOT[k] for k, b in MM_PRIZES.items() if b & bit and k in LOOT}
+
+
 EGGS = ("mythic_egg", "diamond_egg", "gold_egg", "silver_egg", "basic_egg")
 
 DEFAULT_TOKEN_TIERS = [["token_link"], ["focus", "melody"], ["precise_mark", "haste"], ["inspire", "baby_love"],

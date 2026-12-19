@@ -288,6 +288,20 @@ class QuestRunner:
                 SETTINGS["quests"]["order"].insert(0, other)
             SETTINGS.save()
             return True if (other not in self.log and self.turn_in(other)) else None
+        if kind == "boss":                      # King Beetle, Tunnel Bear, Stump Snail, Coconut Crab
+            from . import bosses
+            name = re.sub(r"\s+", "", (a.get("_obj") or "").lower())
+            key = next((k for k in bosses.BOSSES if k in name), None)
+            return bosses.fight(g, key) if key else False
+        if kind == "route":                     # a taught place: walk there and press E (red/blue portal...)
+            name = a["route"].lower()
+            if not routes.exists(name):
+                CTRL.log(f"quest skipped: teach Nova the way to the {routes.label(name)} first (Quests page)")
+                return False
+            g.reset(); routes.play(g, name); CTRL.sleep(0.3); g.press_e(); CTRL.sleep(2)
+            return True
+        if kind == "badge":                     # earn it where it's earned, then claim it at the Badge Bearer's Guild
+            return self.earn_badge(a.get("_obj", ""))
         if kind in ("jelly", "feed", "level"):  # Royal Jelly / feeding / levelling on the bee you picked
             from . import bees
             return bees.quest_action(g, a)
@@ -299,6 +313,26 @@ class QuestRunner:
             return False
         CTRL.log(f"unknown quest action {kind}")
         return False
+
+    def earn_badge(self, obj):
+        low = obj.lower()
+        field = next((f for f in sorted(FIELD_NAMES, key=len, reverse=True) if f.lower() in low), None)
+        bug = next((k for k, v in BUGS.items() if v[3].lower().rstrip("s") in low), None)
+        did = False
+        if field:
+            CTRL.log(f"badge quest: gathering in {field} to earn it")
+            self.gatherer.gather_once(override=field); did = True
+        elif bug:
+            self.run_task("bug", bug); did = True
+        if routes.exists("badge_guild"):
+            CTRL.set_status("Claiming badges at the Badge Bearer's Guild")
+            self.g.reset(); routes.play(self.g, "badge_guild"); CTRL.sleep(0.3); self.g.press_e(); CTRL.sleep(2)
+            menus.close_menus(self.g)
+        elif did:
+            CTRL.log("teach Nova the way to the Badge Bearer's Guild (Quests page) so it can claim badges")
+        else:
+            CTRL.log(f"quest skipped: not sure how to earn \"{obj}\"")
+        return did
 
     def grant_pending(self, key):
         pend = STATE.data.setdefault("quest_pending", {})

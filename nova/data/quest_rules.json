@@ -247,8 +247,7 @@
  {
   "match": "\\b(?:defeat|kill)\\b.*\\b(king\\s+beetle|tunnel\\s+bear|stump\\s+snail|coconut\\s+crab)",
   "action": {
-   "do": "manual",
-   "why": "boss fights (King Beetle, Tunnel Bear, Stump Snail, Coconut Crab) aren't supported yet"
+   "do": "boss"
   }
  },
  {
@@ -259,17 +258,23 @@
   }
  },
  {
-  "match": "\\buse\\s+the\\s+(?:red|blue)\\s+portal",
+  "match": "\\buse\\s+the\\s+(red|blue)\\s+portal",
   "action": {
-   "do": "manual",
-   "why": "portal objectives aren't supported yet"
+   "do": "route",
+   "route": "{1}_portal"
   }
  },
  {
-  "match": "\\bbadges?\\b|\\bstickers?\\b|\\bsticker-seeker",
+  "match": "\\bbadges?\\b",
+  "action": {
+   "do": "badge"
+  }
+ },
+ {
+  "match": "\\bstickers?\\b|\\bsticker-seeker",
   "action": {
    "do": "manual",
-   "why": "badge and sticker objectives need you"
+   "why": "sticker objectives need you"
   }
  },
  {

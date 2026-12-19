@@ -337,7 +337,7 @@ def solve_memory_match(game, key=None):
     def item_of(i):
         if i not in names:
             img = seen[i].astype(np.uint8)[5:45, 5:45]
-            names[i] = tokens.classify(img, among=items.LOOT, threshold=0.45, margin=0.02)[0]
+            names[i] = tokens.classify(img, among=items.mm_prizes(key), threshold=0.45, margin=0.02)[0]
         return names[i]
 
     def worth(i):

@@ -827,8 +827,7 @@ class NovaWindow(Adw.ApplicationWindow):
                     for key, (label, cd) in MM_GAMES.items()]),
             tier_group("Memory Match prizes", "Which pairs to go for first. Nova takes a top prize as soon as it has "
                        "found both tiles, and keeps looking for better ones while it still has chances left.",
-                       mm["tiers"], mm["ignore"], items.LOOT,
-                       [list(items.EGGS[:2])] + [t for t in items.DEFAULT_LOOT_TIERS if not set(t) & set(items.EGGS[:2])]))
+                       mm["tiers"], mm["ignore"], items.mm_prizes(), items.MM_DEFAULT_TIERS))
 
     def _beesmas_row(self, g):
         row = switch_row("Beesmas event", g, "beesmas",
@@ -877,6 +876,14 @@ class NovaWindow(Adw.ApplicationWindow):
                 teach.connect("clicked", lambda *_a, k=key: self.engine.start("teach_route", f"giver_{k}"))
                 row.add_prefix(teach)
             giver_rows.append(row)
+        place_rows = []
+        for key, title, why in (("red_portal", "Red portal", "For \"use the red portal\" quests"),
+                                ("blue_portal", "Blue portal", "For \"use the blue portal\" quests"),
+                                ("badge_guild", "Badge Bearer's Guild", "Where Nova claims badges for badge quests")):
+            row = Adw.ActionRow(title=title, subtitle=("Taught route ✓ - " if routes.exists(key) else "Not taught - ") + why)
+            teach = Gtk.Button(label="Teach", valign=Gtk.Align.CENTER)
+            teach.connect("clicked", lambda *_a, k=key: self.engine.start("teach_route", k))
+            row.add_suffix(teach); place_rows.append(row)
         unlock_rows = []
         unlocks = STATE.data.setdefault("unlocks", {})
         for r in load_rules():
@@ -900,13 +907,14 @@ class NovaWindow(Adw.ApplicationWindow):
                      "🚀 Use field boosters", "🧠 Memory Match", "🎁 Use dispensers and the Wealth Clock",
                      "🌬️ Donate to the Wind Shrine", "🗣️ Talk to quest givers and hand quests in",
                      "👑 Royal Jelly, feeding and levelling quests (on the bee you pick)",
+                     "🪲 Boss fights: King Beetle, Tunnel Bear, Stump Snail, Coconut Crab",
+                     "🏅 Badges: earns them in the right field, then claims them (teach the Guild once)",
+                     "🌀 Red and blue portal (teach the way once)",
                      "🔓 Do another giver's quests first when one needs an unlock (like the Translator)"):
             can.add_row(Adw.ActionRow(title=line))
         cant = Adw.ExpanderRow(title="What still needs you",
                                subtitle="Nova skips these quests and tells you in the Activity log")
-        for line in ("👑 Boss fights: King Beetle, Tunnel Bear, Stump Snail, Coconut Crab",
-                     "🌬️ Windy Bee objectives", "🤖 Robo Bear Challenge", "🌀 Using the red or blue portal",
-                     "🏅 Badges and stickers", "🥚 Hatching eggs"):
+        for line in ("🌬️ Windy Bee objectives", "🤖 Robo Bear Challenge", "🏷️ Stickers", "🥚 Hatching eggs"):
             cant.add_row(Adw.ActionRow(title=line))
         rules_btn = Gtk.Button(label="Open", valign=Gtk.Align.CENTER)
         rules_btn.add_css_class("flat")
@@ -924,6 +932,8 @@ class NovaWindow(Adw.ApplicationWindow):
                   can, cant, rules_row),
             group("Quest givers", "Bears and everyone else. Turn on the ones you want.", *giver_rows),
             self._bees_group(),
+            group("Places to teach", "Press Teach, go into Roblox, press F4, walk there, press F5 where the E "
+                  "prompt shows. Only needed for these quests.", *place_rows),
             group("Fields for colour quests", "Where to gather for \"collect white/blue/red pollen\" objectives.",
                   *[combo_row(f"{c.title()} pollen", q["color_fields"], c, FIELDS) for c in ("white", "blue", "red")]),
             group("Unlocks", "Things some quests need. Nova ticks them when it gets them; you can tick ones you already have.",
@@ -950,8 +960,7 @@ class NovaWindow(Adw.ApplicationWindow):
                               subtitle="Nova won't jelly that bee again. Pick another bee to carry on.")
             icon_prefix(r, "star_jelly"); rows.append(r)
         stop = Adw.ExpanderRow(title="Stop using Royal Jelly if it rolls…", subtitle="So it never rolls away a good bee")
-        for k, label in (("mythic", "A Mythic bee"), ("legendary", "A Legendary bee"), ("event", "An Event bee"),
-                         ("gifted", "Any gifted bee")):
+        for k, label in (("mythic", "A Mythic bee"), ("legendary", "A Legendary bee"), ("epic", "An Epic bee")):
             stop.add_row(switch_row(label, b["jelly_stop"], k))
         rows.append(stop)
         hist = STATE.data.get("jelly_history") or []
@@ -984,7 +993,7 @@ class NovaWindow(Adw.ApplicationWindow):
         def wait():
             state["n"] += 1
             if HIVE_SHOT.exists() and HIVE_SHOT.stat().st_mtime > before:
-                self._pick_dialog(key); return False
+                self.present(); self._pick_dialog(key); return False
             return state["n"] < 120
         GLib.timeout_add_seconds(1, wait)
 

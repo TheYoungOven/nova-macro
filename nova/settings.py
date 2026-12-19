@@ -104,7 +104,7 @@ DEFAULTS = {
                      "tiers": [], "ignore": []},
     "loot": {"tiers": [], "ignore": []},
     "bees": {"jelly_xy": None, "feed_xy": None, "jelly_locked": "", "level_method": "play", "treats_per_visit": 50,
-             "jelly_stop": {"mythic": True, "legendary": False, "event": True, "gifted": True}},
+             "jelly_stop": {"mythic": True, "legendary": False, "epic": False}},
     "quests": {
         "enabled": False,
         "check_minutes": 5,
@@ -187,8 +187,9 @@ def _migrate():
     ai["token_tiers"] = items.fix_tiers(ai.get("token_tiers"), items.TOKENS, items.DEFAULT_TOKEN_TIERS)
     ai["token_ignore"] = [k for k in ai.get("token_ignore", []) if k in items.TOKENS]
     d["loot"]["tiers"] = items.fix_tiers(d["loot"].get("tiers"), items.LOOT, items.DEFAULT_LOOT_TIERS)
-    mm_default = [list(items.EGGS[:2])] + [t for t in items.DEFAULT_LOOT_TIERS if not set(t) & set(items.EGGS[:2])]
-    d["memory_match"]["tiers"] = items.fix_tiers(d["memory_match"].get("tiers"), items.LOOT, mm_default)
+    mm = d["memory_match"]
+    mm["tiers"] = items.fix_tiers(mm.get("tiers"), items.mm_prizes(), items.MM_DEFAULT_TIERS)
+    mm["ignore"] = [k for k in mm.get("ignore", []) if k in items.MM_PRIZES]
     if d.get("version", 0) < 4:            # 0.4: the cannon is the default way to travel (it's much faster)
         d["general"]["move_method"] = "cannon"
         d["version"] = 4

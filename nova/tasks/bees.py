@@ -3,7 +3,7 @@
 Nova never guesses which bee to use. You pick the bee once by clicking it in a screenshot of your hive
 (the same camera view Nova gets after every reset). Then, like Natro's tools, Nova drags the item from
 your inventory onto that bee, confirms, and reads what the game shows:
-- Royal Jelly: the new bee's card. If it rolled something you protect (Mythic, gifted...), Nova stops
+- Royal Jelly: the new bee's card. If it rolled something you protect (like a Mythic), Nova stops
   using jelly on that bee and tells you. Every roll is written down.
 - Feeding: types the amount into the Feed box."""
 import re
@@ -23,7 +23,6 @@ FOOD = {"treat": "Treat", "treats": "Treat", "blueberr": "Blueberry", "strawberr
         "neonberr": "Neonberry"}
 RARITIES = ("common", "rare", "epic", "legendary", "mythic", "event")
 MYTHIC_BGR = (255, 164, 189)                 # Natro's mythic colour 0xbda4ff
-GIFTED_BGR = (51, 172, 255)                  # gifted star 0xffac33
 
 
 def cfg():
@@ -36,6 +35,19 @@ def snap_hive(game):
     CTRL.sleep(0.5)
     cv2.imwrite(str(HIVE_SHOT), game.frame())
     CTRL.log("took a picture of your hive - click your bee in Nova")
+    back_to_nova(game)
+
+
+def back_to_nova(game):
+    """Switch back to Nova's window so you see the picture straight away."""
+    from ..core.platform import IS_WINDOWS
+    if IS_WINDOWS:
+        return                                   # Nova brings its own window up on Windows
+    game.io.release_all()
+    game.io.tap("super"); CTRL.sleep(0.8)        # GNOME: search for Nova in the overview and switch to it
+    for c in "nova macro":
+        game.io.tap("space" if c == " " else c); CTRL.sleep(0.05)
+    CTRL.sleep(0.8); game.io.tap("enter")
 
 
 def _drag_item_to_bee(game, item_img, bee):
@@ -81,7 +93,7 @@ def read_card(game):
     a = card.astype(int)
     if rarity is None and np.any(np.all(np.abs(a - MYTHIC_BGR) <= 6, axis=2)):
         rarity = "mythic"
-    gifted = bool(np.count_nonzero(np.all(np.abs(a - GIFTED_BGR) <= 10, axis=2)) > 30) or "gifted" in text
+    gifted = False                             # Royal Jelly never makes a gifted bee
     return name, rarity or "?", gifted
 
 
@@ -115,7 +127,7 @@ def use_royal_jelly(game, count=1):
         STATE.save()
         CTRL.log(f"Royal Jelly: rolled {'gifted ' if gifted else ''}{name} ({rarity})")
         stop = c.get("jelly_stop", {})
-        if (stop.get(rarity)) or (gifted and stop.get("gifted")):
+        if stop.get(rarity):
             what = f"{'gifted ' if gifted else ''}{rarity} {name}".strip()
             c["jelly_locked"] = what
             SETTINGS.save()
