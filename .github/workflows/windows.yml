@@ -32,7 +32,7 @@ jobs:
             mingw-w64-ucrt-x86_64-python-numpy
             mingw-w64-ucrt-x86_64-python-opencv
             mingw-w64-ucrt-x86_64-python-pillow
-            mingw-w64-ucrt-x86_64-python-pyinstaller
+            mingw-w64-ucrt-x86_64-pyinstaller
             mingw-w64-ucrt-x86_64-tesseract-ocr
             mingw-w64-ucrt-x86_64-tesseract-data-eng
 
