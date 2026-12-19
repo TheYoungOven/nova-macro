@@ -18,56 +18,112 @@ MOVE_KEYS = {"w", "a", "s", "d"}
 
 
 def exists(name):
-    return (ROUTES / f"{name}.json").exists()
+    """A taught route that's real (a too-short recording from an older Nova doesn't count)."""
+    p = ROUTES / f"{name}.json"
+    if not p.exists():
+        return False
+    try:
+        return _walk_seconds(json.loads(p.read_text())["events"]) >= 3
+    except (ValueError, KeyError, TypeError):
+        return False
 
 
 def names():
     return sorted(p.stem for p in ROUTES.glob("*.json")) if ROUTES.exists() else []
 
 
-def record(game, name, timeout=600):
-    """F4 starts (after a reset), F5 finishes. Returns True if a route was saved."""
-    events, start, finish = [], threading.Event(), threading.Event()
-    state = {"t0": None}
+def ding(kind="start"):
+    """A sound so you know when to go / that it saved (you're looking at Roblox, not Nova)."""
+    import subprocess
+    import sys
+    try:
+        if sys.platform == "win32":
+            import winsound
+            winsound.MessageBeep(0x40 if kind == "start" else 0)
+        else:
+            sound = {"start": "bell", "done": "complete", "bad": "dialog-warning"}[kind]
+            subprocess.Popen(["canberra-gtk-play", "-i", sound], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except Exception:
+        pass
 
-    def on_key(name, pressed):
-        if name == "f4" and pressed:
+
+def record(game, name, timeout=600):
+    """F4: Nova resets you and lines the camera up, then dings. Recording starts at your first key after
+    the ding. F5 where the E prompt shows: saved. Returns True if a route was saved."""
+    events, start, finish = [], threading.Event(), threading.Event()
+    state = {"ready": False, "t0": None, "held_before": set()}
+
+    def on_key(name_, pressed):
+        if name_ == "f4" and pressed:
             start.set(); return
-        if name == "f5" and pressed and state["t0"] is not None:
+        if name_ == "f5" and pressed and state["t0"] is not None:
             finish.set(); return
-        if state["t0"] is not None and name in RECORDED:
-            events.append((round(time.monotonic() - state["t0"], 4), name, int(pressed)))
+        if name_ not in RECORDED:
+            return
+        if not state["ready"]:                      # before the ding: ignore, but remember what's held
+            (state["held_before"].add if pressed else state["held_before"].discard)(name_)
+            return
+        if not pressed and name_ in state["held_before"]:
+            state["held_before"].discard(name_); return
+        if state["t0"] is None:
+            if not pressed:
+                return
+            state["t0"] = time.monotonic()          # the clock starts at your first key after the ding
+        events.append((round(time.monotonic() - state["t0"], 4), name_, int(pressed)))
     watch_keys(on_key, finish)
 
-    CTRL.set_status(f"Teaching '{label(name)}': go into Roblox and press F4 to start")
+    CTRL.set_status(f"Teaching '{label(name)}': go into Roblox and press F4")
     t_wait = time.monotonic()
     while not start.wait(0.2):
         CTRL.check()
         if time.monotonic() - t_wait > timeout:
-            CTRL.log("route teaching timed out (F4 was never pressed)"); return False
+            CTRL.log("route teaching timed out (F4 was never pressed)"); finish.set(); return False
+    CTRL.set_status("Resetting you - wait for the ding, then walk")
     game.reset()                                  # every route starts at the hive, camera lined up
     game.io.release_all()
-    state["t0"] = time.monotonic()
+    state["ready"] = True
+    ding("start")
     CTRL.set_status(f"Recording '{label(name)}': walk there (turn the camera with , and . only), "
                     "press F5 where the E prompt shows")
+    t_ready = time.monotonic()
     while not finish.wait(0.2):
         CTRL.check()
-        if time.monotonic() - state["t0"] > timeout:
-            CTRL.log("route teaching timed out (F5 was never pressed)"); return False
+        if time.monotonic() - t_ready > timeout:
+            CTRL.log("route teaching timed out (F5 was never pressed)"); finish.set(); return False
     # let go of anything still held, so a replay never leaves a key down
     held = {}
     for t, key, val in events:
         held[key] = val
-    end = round(time.monotonic() - state["t0"], 4)
+    end = round(time.monotonic() - state["t0"], 4) if state["t0"] else 0
     events += [(end, k, 0) for k, v in held.items() if v]
-    if not any(k in MOVE_KEYS for _t, k, _v in events):
-        CTRL.log("no walking was recorded - route not saved"); return False
+    walked = _walk_seconds(events)
+    if walked < 3:
+        ding("bad")
+        CTRL.log(f"only {walked:.1f} s of walking was recorded - route not saved. Press F4, wait for the ding "
+                 "after you respawn, then walk the whole way and press F5 at the E prompt.")
+        return False
     ROUTES.mkdir(parents=True, exist_ok=True)
     (ROUTES / f"{name}.json").write_text(json.dumps({"speed": game.speed, "events": events}))
+    ding("done")
     at_e = game.e_button()
-    CTRL.log(f"saved route to {label(name)} ({len(events)} key presses)"
+    CTRL.log(f"saved route to {label(name)} ({walked:.0f} s of walking)"
              + ("" if at_e else " - no E prompt showed at the end, you may want to teach it again"))
+    CTRL.set_status(f"Saved the route to {label(name)}")
     return True
+
+
+def _walk_seconds(events):
+    """How long any of W/A/S/D was held in total."""
+    down, total, since = set(), 0.0, None
+    for t, k, v in events:
+        if k not in MOVE_KEYS:
+            continue
+        if v and not down:
+            since = t
+        (down.add if v else down.discard)(k)
+        if not down and since is not None:
+            total += t - since; since = None
+    return total
 
 
 def label(name):
