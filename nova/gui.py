@@ -4,11 +4,12 @@ import sys
 import gi
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import Adw, Gio, GLib, Gtk
+from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk
 
 from . import __version__
 from .core.control import CTRL
 from .settings import SETTINGS, STATE, FIELDS, PATTERNS, COLLECTIBLES, BEESMAS, BUGS, FIELD_DEFAULTS
+from . import items
 
 CSS = b"""
 .nova-hero { padding: 18px 22px; border-radius: 16px;
@@ -26,32 +27,173 @@ CSS = b"""
 .nova-nav-emoji { font-size: 1.15em; }
 .nova-section { font-weight: 700; opacity: 0.6; font-size: 0.85em; }
 .nova-log { font-family: monospace; font-size: 0.9em; padding: 8px; }
+.nova-rank { font-weight: 800; opacity: 0.55; font-feature-settings: "tnum"; }
+.nova-tied { background: alpha(#f5b324, 0.07); }
+.nova-tied .nova-rank { opacity: 0.25; }
+.nova-chip { padding: 5px 12px 5px 6px; }
 """
 
 
 # ---------------------------------------------------------------- icons
-TOKEN_ICONS = {"bubble": "🫧", "red": "🔴", "blue": "🔵", "yellow": "🟡", "white": "⚪", "green": "🟢",
-               "purple": "🟣", "pink": "🩷"}
-TOKEN_HINTS = {"bubble": "Pop for pollen", "red": "Rage, Red Boost, strawberries...", "blue": "Blue Boost, blueberries...",
-               "yellow": "Honey, Haste, sunflower seeds...", "white": "White Boost, Melody, Focus...",
-               "green": "Inspire, Baby Love, treats...", "purple": "Purple potions, Token Link...",
-               "pink": "Pink balloons and event tokens"}
-COLLECT_ICONS = {"clock": "⏰", "honeydis": "🍯", "treatdis": "🍪", "blueberrydis": "🫐", "strawberrydis": "🍓",
-                 "coconutdis": "🥥", "gluedis": "🧴", "royaljellydis": "👑", "antpass": "🐜", "robopass": "🤖",
-                 "honeystorm": "⛈️", "stickerprinter": "🖨️", "WindShrine": "🌬️", "stockings": "🧦", "wreath": "🎄",
-                 "feast": "🍗", "gingerbread": "🏠", "snowmachine": "❄️", "candles": "🕯️", "samovar": "🫖",
-                 "lidart": "🎨", "gummybeacon": "🍬"}
-GIVER_ICONS = {"black": "🐻", "brown": "🐻", "polar": "🐻‍❄️", "panda": "🐼", "science": "🔬", "mother": "💐",
-               "spirit": "👻", "dapper": "🎩", "gummy": "🍬", "bucko": "💙", "riley": "❤️", "honey": "🍯",
-               "onett": "⭐", "stickbug": "🦗", "beebear": "🐝"}
-BUG_ICONS = {"ladybugs": "🐞", "rhinobeetles": "🪲", "spider": "🕷️", "mantis": "🦗", "scorpions": "🦂", "werewolf": "🐺"}
+COLLECT_ICONS = {"clock": "wealth_clock", "honeydis": "honey_dispenser", "treatdis": "treat_dispenser",
+                 "blueberrydis": "blueberry_dispenser", "strawberrydis": "strawberry_dispenser", "coconutdis": "coconut",
+                 "gluedis": "glue_dispenser", "royaljellydis": "royal_jelly_dispenser", "antpass": "ant_pass",
+                 "robopass": "robo_pass", "honeystorm": "honey_token", "stickerprinter": "sticker_printer",
+                 "WindShrine": "wind_shrine", "stockings": "festive_mark", "wreath": "festive_mark",
+                 "feast": "festive_bean", "gingerbread": "gingerbread_bear", "snowmachine": "snowflake",
+                 "candles": "festive_mark", "samovar": "festive_bean", "lidart": "festive_mark", "gummybeacon": "gumdrops"}
+GIVER_ICONS = {"black": "black_bear", "brown": "brown_bear", "polar": "polar_bear", "panda": "panda_bear",
+               "science": "science_bear", "mother": "mother_bear", "spirit": "spirit_petal", "dapper": "dapper_bear",
+               "gummy": "gummy_bear", "bucko": "bucko_bee", "riley": "riley_bee", "honey": "honey_bee", "onett": "onett",
+               "stickbug": "stick_bug", "beebear": "bee_bear"}
+BUG_ICONS = {"ladybugs": "ladybug", "rhinobeetles": "rhino_beetle", "spider": "spider", "mantis": "mantis",
+             "scorpions": "scorpion", "werewolf": "werewolf"}
+BOOSTER_ICONS = {"blue": "blue_field_booster", "red": "red_field_booster", "mountain": "mountain_top_booster"}
 
 
-def emoji_prefix(row, emoji):
-    lab = Gtk.Label(label=emoji)
-    lab.add_css_class("nova-nav-emoji")
-    row.add_prefix(lab)
+def _short(n):
+    from .honey import short
+    return short(n) if n >= 10000 else f"{int(n):,}"
+
+
+def item_image(key, size=32):
+    """A Bee Swarm icon as a widget (blank space if Nova has no picture for it)."""
+    path = items.icon(key) if key else None
+    img = Gtk.Image.new_from_paintable(Gdk.Texture.new_from_filename(str(path))) if path else Gtk.Image()
+    img.set_pixel_size(size)
+    img.set_size_request(size, size)
+    img.add_css_class("nova-icon")
+    return img
+
+
+def icon_prefix(row, key, size=32):
+    row.add_prefix(item_image(key, size))
     return row
+
+
+class TierList(Gtk.ListBox):
+    """Drag-and-drop priority list. A row can be linked to the row above ("same priority") or switched off.
+    Saves into `tiers` ([[a, b], [c], ...]) and `ignore` in place."""
+
+    def __init__(self, tiers, ignore, catalog, default):
+        super().__init__(selection_mode=Gtk.SelectionMode.NONE)
+        self.add_css_class("boxed-list")
+        self.tiers, self.ignore, self.catalog, self.default = tiers, ignore, catalog, default
+        self.order = [k for t in tiers for k in t]
+        self.linked = {k for t in tiers for k in t[1:]}
+        self._busy = False
+        self.rows = {key: self._row(key) for key in self.order}
+        self._refill()
+
+    def _row(self, key):
+        name, hint = self.catalog[key]
+        row = Adw.ActionRow(title=name, subtitle=hint)
+        row._key = key
+        handle = Gtk.Image(icon_name="list-drag-handle-symbolic", tooltip_text="Drag to move")
+        handle.add_css_class("dim-label")
+        row._rank = Gtk.Label(width_chars=3, xalign=1)
+        row._rank.add_css_class("nova-rank")
+        for w in (handle, row._rank, item_image(key, 34)):     # shows as: handle, #rank, icon
+            row.add_prefix(w)
+        link = Gtk.ToggleButton(icon_name="insert-link-symbolic", valign=Gtk.Align.CENTER,
+                                tooltip_text="Same priority as the one above")
+        link.add_css_class("flat")
+        link.connect("toggled", self._on_link, key)
+        row._link = link
+        sw = Gtk.Switch(valign=Gtk.Align.CENTER, active=key not in self.ignore, tooltip_text="Go for this one")
+        sw.connect("notify::active", self._on_switch, key)
+        row._switch = sw
+        row.add_suffix(link); row.add_suffix(sw)
+
+        drag = Gtk.DragSource(actions=Gdk.DragAction.MOVE)
+        drag.connect("prepare", lambda *_a, k=key: Gdk.ContentProvider.new_for_value(k))
+        drag.connect("drag-begin", lambda src, _d, r=row: src.set_icon(Gtk.WidgetPaintable.new(r), 20, 20))
+        row.add_controller(drag)
+        drop = Gtk.DropTarget.new(GObject.TYPE_STRING, Gdk.DragAction.MOVE)
+        drop.connect("drop", self._on_drop, row)
+        row.add_controller(drop)
+        return row
+
+    def _on_link(self, btn, key):
+        if self._busy:
+            return
+        (self.linked.add if btn.get_active() else self.linked.discard)(key)
+        self._save()
+
+    def _on_switch(self, sw, _p, key):
+        if self._busy:
+            return
+        if sw.get_active() and key in self.ignore:
+            self.ignore.remove(key)
+        elif not sw.get_active() and key not in self.ignore:
+            self.ignore.append(key)
+        _save()
+
+    def move(self, src, target, after=False):
+        """Move `src` next to `target` (as its own priority)."""
+        if src == target or src not in self.order:
+            return False
+        i = self.order.index(src)
+        if src not in self.linked and i + 1 < len(self.order):
+            self.linked.discard(self.order[i + 1])      # the next one takes over as the head of its tier
+        self.order.remove(src)
+        self.linked.discard(src)
+        j = self.order.index(target) + (1 if after else 0)
+        self.order.insert(j, src)
+        self._save()
+        return True
+
+    def _on_drop(self, _target, value, _x, y, target_row):
+        return self.move(str(value), target_row._key, after=y > target_row.get_height() / 2)
+
+    def reset(self):
+        self.order = [k for t in self.default for k in t]
+        self.linked = {k for t in self.default for k in t[1:]}
+        self.ignore.clear()
+        self._save()
+
+    def _refill(self):
+        self._busy = True
+        child = self.get_first_child()
+        while child:
+            nxt = child.get_next_sibling(); self.remove(child); child = nxt
+        rank = 0
+        for i, key in enumerate(self.order):
+            if i == 0:
+                self.linked.discard(key)
+            row = self.rows[key]
+            if key not in self.linked:
+                rank += 1
+            row._rank.set_label(f"#{rank}")
+            row._link.set_active(key in self.linked)
+            row._link.set_sensitive(i > 0)
+            row._switch.set_active(key not in self.ignore)
+            (row.add_css_class if key in self.linked else row.remove_css_class)("nova-tied")
+            self.append(row)
+        self._busy = False
+
+    def _save(self):
+        self._refill()
+        tiers = []
+        for key in self.order:
+            if key in self.linked and tiers:
+                tiers[-1].append(key)
+            else:
+                tiers.append([key])
+        self.tiers[:] = tiers
+        _save()
+
+
+def tier_group(title, description, tiers, ignore, catalog, default):
+    lst = TierList(tiers, ignore, catalog, default)
+    g = Adw.PreferencesGroup(title=title, description=description)
+    reset = Gtk.Button(label="Reset order", valign=Gtk.Align.CENTER, tooltip_text="Back to Nova's default order")
+    reset.add_css_class("flat")
+    reset.connect("clicked", lambda *_: lst.reset())
+    g.set_header_suffix(reset)
+    g.add(lst)
+    g._list = lst
+    return g
 
 
 # ---------------------------------------------------------------- settings-bound rows
@@ -173,10 +315,10 @@ def page(*groups):
 
 # ---------------------------------------------------------------- window
 class NovaWindow(Adw.ApplicationWindow):
-    PAGES = [("home", "Home", "🏠"), ("gather", "Gather", "🌻"), ("ai", "AI tokens", "✨"), ("collect", "Collect", "🎁"),
-             ("boost", "Boost and bosses", "🚀"), ("bugs", "Bugs", "🐞"), ("quests", "Quests", "📜"),
-             ("sprouts", "Sprouts", "🌱"), ("planters", "Planters", "🪴"), ("crafting", "Crafting", "🔨"),
-             ("vicious", "Vicious Bee", "🐝"), ("settings", "Settings", "⚙️")]
+    PAGES = [("home", "Home", "honey"), ("gather", "Gather", "gather"), ("ai", "Tokens & loot", "token_link"),
+             ("collect", "Collect", "wealth_clock"), ("boost", "Boost and bosses", "blue_boost"), ("bugs", "Bugs", "ladybug"),
+             ("quests", "Quests", "black_bear"), ("sprouts", "Sprouts", "magic_bean"), ("planters", "Planters", "planter"),
+             ("crafting", "Crafting", "blender"), ("vicious", "Vicious Bee", "vicious_bee"), ("settings", "Settings", "cog")]
 
     def __init__(self, app, engine):
         super().__init__(application=app, title="Nova Macro", default_width=1000, default_height=760)
@@ -215,7 +357,7 @@ class NovaWindow(Adw.ApplicationWindow):
         for key, title, emoji in self.PAGES:
             self.stack.add_titled(getattr(self, f"{key}_page")(), key, title)
             box = Gtk.Box(spacing=12)
-            icon = Gtk.Label(label=emoji); icon.add_css_class("nova-nav-emoji")
+            icon = item_image(emoji, 26)
             box.append(icon); box.append(Gtk.Label(label=title, xalign=0))
             row = Gtk.ListBoxRow(child=box); row._key = key
             nav.append(row); self._nav_rows[key] = row
@@ -338,9 +480,7 @@ class NovaWindow(Adw.ApplicationWindow):
                         margin_start=18, margin_end=18)
         # status card
         hero = Gtk.Box(spacing=16); hero.add_css_class("nova-hero")
-        logo = Gtk.Image(icon_name="io.github.novamacro.Nova", pixel_size=56)
-        if not Gtk.IconTheme.get_for_display(self.get_display()).has_icon("io.github.novamacro.Nova"):
-            logo = Gtk.Label(label="🐝"); logo.add_css_class("nova-hero-icon")
+        logo = item_image("basic_bee", 56)
         hero.append(logo)
         text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, valign=Gtk.Align.CENTER, hexpand=True)
         if self.status.get_parent():
@@ -369,7 +509,9 @@ class NovaWindow(Adw.ApplicationWindow):
         # honey card
         card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2); card.add_css_class("card")
         card.add_css_class("nova-honey-card")
-        title = Gtk.Label(label="🍯  Honey this session", xalign=0); title.add_css_class("nova-section")
+        title = Gtk.Box(spacing=8)
+        title.append(item_image("honey", 22))
+        t = Gtk.Label(label="Honey this session", xalign=0); t.add_css_class("nova-section"); title.append(t)
         self.honey_label = Gtk.Label(label="-", xalign=0); self.honey_label.add_css_class("nova-honey")
         self.honey_total = Gtk.Label(label="Nova reads your honey when it starts and after every trip to the hive.",
                                      xalign=0, wrap=True)
@@ -414,18 +556,20 @@ class NovaWindow(Adw.ApplicationWindow):
             self.honey_total.set_label(f"{honey.short(honey.SESSION['now'])} total honey "
                                        f"({honey.SESSION['now']:,})")
         speed = SETTINGS["general"]["movespeed"]
-        chips = [("🍯", "Honey trips", s.get("honey_trips", 0)), ("🐞", "Bugs", s.get("bugs", 0)),
-                 ("🐝", "Vicious Bees", s.get("vicious", 0)), ("👑", "Bosses", s.get("bosses", 0)),
-                 ("🐜", "Ant Challenges", s.get("ant_challenges", 0)), ("📜", "Quests", s.get("quests", 0)),
-                 ("🌱", "Sprouts", s.get("sprouts", 0)), ("🌐", "Servers", s.get("servers", 0)),
-                 ("👟", "Move speed", f"{speed:g}")]
+        chips = [("honey_token", "Honey trips", s.get("honey_trips", 0)), ("ladybug", "Bugs", s.get("bugs", 0)),
+                 ("vicious_bee", "Vicious Bees", s.get("vicious", 0)), ("king_beetle", "Bosses", s.get("bosses", 0)),
+                 ("ant_pass", "Ant Challenges", s.get("ant_challenges", 0)), ("ticket", "Quests", s.get("quests", 0)),
+                 ("magic_bean", "Sprouts", s.get("sprouts", 0)), ("whirligig", "Servers", s.get("servers", 0)),
+                 ("haste", "Move speed", f"{speed:g}")]
         child = self.chips.get_first_child()
         while child:
             nxt = child.get_next_sibling(); self.chips.remove(child); child = nxt
         for emoji, name, value in chips:
-            lab = Gtk.Label(label=f"{emoji}  {name}  {value}")
-            lab.add_css_class("nova-chip")
-            self.chips.append(lab)
+            chip = Gtk.Box(spacing=8)
+            chip.add_css_class("nova-chip")
+            chip.append(item_image(emoji, 22))
+            chip.append(Gtk.Label(label=f"{name}  {value}"))
+            self.chips.append(chip)
         return True
 
     def update_buttons(self, running, paused):
@@ -476,8 +620,8 @@ class NovaWindow(Adw.ApplicationWindow):
         c = SETTINGS["collect"]
 
         def rows(keys):
-            return [emoji_prefix(switch_row(COLLECTIBLES[k][2].replace(" (Beesmas)", ""), c, k,
-                                            subtitle="every " + _every(COLLECTIBLES[k][1])), COLLECT_ICONS.get(k, "📦"))
+            return [icon_prefix(switch_row(COLLECTIBLES[k][2].replace(" (Beesmas)", ""), c, k,
+                                           subtitle="every " + _every(COLLECTIBLES[k][1])), COLLECT_ICONS.get(k))
                     for k in keys]
         groups = [group("Collectibles and dispensers", "Nova walks to each one when its cooldown is up and presses E.",
                         *rows([k for k in COLLECTIBLES if k not in BEESMAS])),
@@ -499,12 +643,26 @@ class NovaWindow(Adw.ApplicationWindow):
                 spin_row("Gather in each field after the kill (seconds)", b, "gather_seconds", 0, 600, step=15, cast=int,
                          subtitle="0 = leave right away")]
         mob_rows = []
+        from .settings import respawn_seconds, bug_interval
+        mins = b.setdefault("minutes", {})
         for key, (fields, resp, mb, label) in BUGS.items():
-            every = _every(resp * (0.85 if SETTINGS["general"].get("gifted_vicious") else 1))
-            exp = Adw.ExpanderRow(title=label, subtitle=f"every {every}" + (f" · needs {mb}+ bees" if mb else ""),
+            sub = lambda k=key, m=mb: f"every {_every(bug_interval(k))}" + (f" · needs {m}+ bees" if m else "")
+            exp = Adw.ExpanderRow(title=label, subtitle=sub(),
                                   show_enable_switch=True, enable_expansion=bool(b.get(key)))
-            emoji_prefix(exp, BUG_ICONS.get(key, "🐛"))
+            icon_prefix(exp, BUG_ICONS.get(key))
             exp.connect("notify::enable-expansion", lambda r, _p, k=key: (b.__setitem__(k, r.get_enable_expansion()), _save()))
+            lo = max(1, round(respawn_seconds(key) / 60))
+            adj = Gtk.Adjustment(lower=lo, upper=600, step_increment=1, page_increment=10,
+                                 value=max(lo, mins.get(key) or lo))
+            every_row = Adw.SpinRow(title="Hunt every (minutes)", adjustment=adj,
+                                    subtitle=f"It respawns every {lo} min, so that's the fastest")
+
+            def set_mins(r, _p, k=key, e=exp, lo=lo, sub=sub):
+                v = int(r.get_value())
+                mins[k] = 0 if v <= lo else v
+                _save(); e.set_subtitle(sub())
+            every_row.connect("notify::value", set_mins)
+            exp.add_row(every_row)
             picked = chosen.setdefault(key, list(fields))
             for field in fields:
                 fr = Adw.SwitchRow(title=field)
@@ -521,7 +679,8 @@ class NovaWindow(Adw.ApplicationWindow):
                 exp.add_row(fr)
             mob_rows.append(exp)
         return page(group("Bug runs", "Finds monsters by their health bars and lets your bees fight them.", *rows),
-                    group("Monsters", "Switch on the ones to hunt; open one to pick its fields.", *mob_rows))
+                    group("Monsters", "Switch on the ones to hunt; open one to pick how often and in which fields.",
+                          *mob_rows))
 
     # --- planters
     def planters_page(self):
@@ -625,19 +784,22 @@ class NovaWindow(Adw.ApplicationWindow):
     # --- AI
     def ai_page(self):
         from .ai.tokenwalk import PATTERN_NAME
-        a = SETTINGS["ai"]
-        labels = {"bubble": "Bubbles", "red": "Red tokens", "blue": "Blue tokens", "yellow": "Yellow / honey tokens",
-                  "white": "White tokens", "green": "Green tokens", "purple": "Purple tokens", "pink": "Pink tokens"}
+        a, lo = SETTINGS["ai"], SETTINGS["loot"]
         return page(
             group("Nova AI", "Nova's own vision features.",
                   switch_row("Smart token pickup", a, "token_pickup",
                              subtitle="With normal patterns: grabs tokens and bubbles near you between pattern loops"),
                   switch_row("Smart navigation", a, "smart_nav",
                              subtitle="Notices when a path went wrong (wrong view, or no pollen coming in) and re-walks it")),
-            group("Token priority", f"Used by the \"{PATTERN_NAME}\" pattern (pick it as a field's pattern in Gather). "
-                  "Instead of a fixed path it keeps chasing the best token it can see, without leaving the field. "
-                  "Top of the list = most wanted. Nova tells tokens apart by colour for now.",
-                  *order_rows(a["token_priority"], labels, ignore=a["token_ignore"], icons=TOKEN_ICONS, hints=TOKEN_HINTS)))
+            tier_group("Token priority",
+                       f"Drag tokens to put the ones you want most on top. Tap the link to make a token worth the same as "
+                       f"the one above it; switch one off to ignore it. Used by the \"{PATTERN_NAME}\" pattern and smart "
+                       "token pickup. Nova recognises tokens by their icons (when it can't tell, it goes by colour).",
+                       a["token_tiers"], a["token_ignore"], items.TOKENS, items.DEFAULT_TOKEN_TIERS),
+            tier_group("Loot priority",
+                       "What Nova goes for first after killing bugs and bosses (and, less eagerly, while gathering). "
+                       "Same controls: drag, link equal ones, switch off what you don't care about.",
+                       lo["tiers"], lo["ignore"], items.LOOT, items.DEFAULT_LOOT_TIERS))
 
     # --- boosters, Commando, Mondo, Memory Match
     def boost_page(self):
@@ -645,7 +807,7 @@ class NovaWindow(Adw.ApplicationWindow):
         b, c, m, mm = SETTINGS["boost"], SETTINGS["commando"], SETTINGS["mondo"], SETTINGS["memory_match"]
         return page(
             group("Field boosters", "Uses each booster whenever its 45-minute cooldown is up.",
-                  *[switch_row(label, b, key) for key, label in BOOSTERS.items()]),
+                  *[icon_prefix(switch_row(label, b, key), BOOSTER_ICONS.get(key)) for key, label in BOOSTERS.items()]),
             group("Boosted field", "After using a booster, Nova reads which field got boosted from your buff bar.",
                   switch_row("Gather in the boosted field", b, "chase",
                              subtitle="For the 15 minutes the boost lasts, instead of your normal fields"),
@@ -659,8 +821,14 @@ class NovaWindow(Adw.ApplicationWindow):
                   combo_row("What to do", m, "action", ["Kill", "Buff"], labels=["Kill it", "Just stand there for the buff"]),
                   spin_row("Buff time (seconds)", m, "buff_seconds", 30, 600, step=10, cast=int),
                   switch_row("Collect loot after the kill", m, "loot")),
-            group("Memory Match", "Plays Memory Match when it's off cooldown: remembers every tile it flips and matches known pairs first.",
-                  *[switch_row(label, mm, key, subtitle=f"every {cd // 3600} h") for key, (label, cd) in MM_GAMES.items()]))
+            group("Memory Match", "Plays Memory Match when it's off cooldown. It remembers every tile it flips and "
+                  "goes for the pairs you want most.",
+                  *[icon_prefix(switch_row(label, mm, key, subtitle=f"every {cd // 3600} h"), "memory_match")
+                    for key, (label, cd) in MM_GAMES.items()]),
+            tier_group("Memory Match prizes", "Which pairs to go for first. Nova takes a top prize as soon as it has "
+                       "found both tiles, and keeps looking for better ones while it still has chances left.",
+                       mm["tiers"], mm["ignore"], items.LOOT,
+                       [list(items.EGGS[:2])] + [t for t in items.DEFAULT_LOOT_TIERS if not set(t) & set(items.EGGS[:2])]))
 
     def _beesmas_row(self, g):
         row = switch_row("Beesmas event", g, "beesmas",
@@ -698,7 +866,7 @@ class NovaWindow(Adw.ApplicationWindow):
                 continue
             name, path = GIVERS[key]
             row = Adw.SwitchRow(title=name)
-            emoji_prefix(row, GIVER_ICONS.get(key, "🗣️"))
+            icon_prefix(row, GIVER_ICONS.get(key))
             row.set_active(bool(q["givers"].get(key)))
             row.connect("notify::active", lambda r, _p, k=key: (q["givers"].__setitem__(k, r.get_active()), _save()))
             if path:
@@ -783,44 +951,79 @@ class NovaWindow(Adw.ApplicationWindow):
     def crafting_page(self):
         from . import crafting
         c = SETTINGS["crafting"]
-        items = list(crafting.ITEMS)
-        summary = Gtk.Label(xalign=0, wrap=True, margin_top=6, margin_bottom=6, margin_start=12, margin_end=12)
-        summary.add_css_class("nova-log")
-        mats_group = Adw.PreferencesGroup(title="What you have", description="Type your counts; Nova updates honey and "
-                                          "the items it can read from your inventory.")
-        rows = []
+        goals = crafting.goals()
+        groups = []
+        add_model = Gtk.StringList.new(["Add a goal…"] + [i for i in crafting.ITEMS if i not in goals])
+        add = Gtk.DropDown(model=add_model, valign=Gtk.Align.CENTER)
 
-        def refresh(*_):
-            for r in rows:
-                mats_group.remove(r)
-            rows.clear()
-            item = c["goal"] if c["goal"] in crafting.ITEMS else items[0]
-            have = crafting.have()
-            for mat, need in crafting.needs(item).items():
-                adj = Gtk.Adjustment(lower=0, upper=max(need * 10, 1e15), step_increment=1, page_increment=10, value=have.get(mat, 0))
-                src = crafting.source(mat)
-                how = (f"gathers in {src['field']}" if src.get("field") else "") + \
-                      (f", {src['collect']}" if src.get("collect") else "") + \
-                      ("Vicious Bee" if src.get("task") == "vicious" else "") + \
-                      ("Memory Match / quests / blender (by hand)" if src.get("task") == "memory_match" else "")
-                row = Adw.SpinRow(title=f"{mat} (need {need:,})", subtitle=how or "gathering honey", adjustment=adj, digits=0)
-                row.connect("notify::value", lambda r, _p, m=mat: (crafting.set_have(m, r.get_value()), upd()))
-                mats_group.add(row); rows.append(row)
-            upd()
-
-        def upd():
-            item = c["goal"] if c["goal"] in crafting.ITEMS else items[0]
+        def added(dd, _p):
+            i = dd.get_selected()
+            if i > 0:
+                goals.append(add_model.get_string(i)); _save()
+                GLib.idle_add(lambda: self.build(show="crafting"))
+        add.connect("notify::selected", added)
+        add_row = Adw.ActionRow(title="Goals", subtitle="Nova works on the first unfinished one. Progress is saved.")
+        add_row.add_suffix(add)
+        check = Gtk.Button(label="Check my inventory", valign=Gtk.Align.CENTER)
+        check.connect("clicked", lambda *_: self.engine.start("check_inventory"))
+        read_at = STATE.data.get("materials_read_at")
+        import time as _t
+        when = "never" if not read_at else f"{_every(_t.time() - read_at)} ago" if _t.time() - read_at > 60 else "just now"
+        check_row = Adw.ActionRow(title="Your materials", subtitle=f"Nova reads them from your inventory by itself "
+                                  f"(last checked: {when})")
+        check_row.add_suffix(check)
+        blender_row = switch_row("I can use the Blender", c, "blender",
+                                 subtitle="In the Badge Bearer's Guild. Nova blends extracts, Enzymes, Oil, Glue, waxes...")
+        blender_row.connect("notify::active", lambda *_a: GLib.idle_add(lambda: self.build(show="crafting")))
+        busy = crafting.blend_minutes_left()
+        groups.append(group("Crafting", "Pick what you want and Nova figures out the rest: it reads your inventory, "
+                            "blends what the Blender can make, and gets the raw materials from fields, dispensers, "
+                            "the Vicious Bee, Memory Match or the right quests." +
+                            (f"\nThe Blender is busy for about {busy} more min." if busy else ""),
+                            switch_row("Work on my goals", c, "enabled"), add_row, check_row, blender_row))
+        h = crafting.have()
+        for idx, item in enumerate(goals):
             r = crafting.ITEMS[item]
-            summary.set_label(f"{item}" + (f" · {r['shop']}" if r["shop"] else "") + "\n" + crafting.summary(item))
-        goal_row = combo_row("Craft", c, "goal", items)
-        goal_row.connect("notify::selected", refresh)
-        refresh()
-        return page(
-            group("Crafting goal", "Pick what you want to craft. Nova works on the missing materials, then goes back to "
-                  "your normal loop. Gear recipes from op.gg's Bee Swarm equipment list.",
-                  switch_row("Work on this goal", c, "enabled"), goal_row),
-            group("Progress", None, summary),
-            mats_group)
+            need = crafting.needs(item)
+            done = item in crafting.finished()
+            total = sum(min(1.0, h.get(m, 0) / n) for m, n in need.items() if n) / max(1, len(need))
+            title = f"{idx + 1}. {item}" + (" ✓ ready to craft" if done else "")
+            g = Adw.PreferencesGroup(title=title, description=(f"Craft it at the {r['shop']}. " if r["shop"] else "")
+                                     + f"{int(total * 100)}% of the materials")
+            btns = Gtk.Box(spacing=4)
+            for icon, tip, fn in (("go-up-symbolic", "Do this one sooner", lambda *_a, i=idx: self._move_goal(i, -1)),
+                                  ("go-down-symbolic", "Do this one later", lambda *_a, i=idx: self._move_goal(i, 1)),
+                                  ("user-trash-symbolic", "Remove this goal", lambda *_a, i=idx: self._remove_goal(i))):
+                b = Gtk.Button(icon_name=icon, tooltip_text=tip, valign=Gtk.Align.CENTER)
+                b.add_css_class("flat"); b.connect("clicked", fn); btns.append(b)
+            g.set_header_suffix(btns)
+            for mat, n in need.items():
+                got = h.get(mat, 0)
+                key = mat.lower().replace(" ", "_").replace("-", "_")
+                row = Adw.ActionRow(title=f"{mat}", subtitle=crafting.how_to_get(mat) if got < n else "Got it")
+                icon_prefix(row, "honey" if mat == "Honey" else key, 32)
+                lab = Gtk.Label(label=f"{_short(got)} / {_short(n)}")
+                lab.add_css_class("nova-rank" if got < n else "success")
+                row.add_suffix(lab)
+                g.add(row)
+            groups.append(g)
+        if not goals:
+            groups.append(group("No goals yet", "Use \"Add a goal\" above - for example the Petal Wand or a Gummy Mask."))
+        return page(*groups)
+
+    def _move_goal(self, i, d):
+        from . import crafting
+        g = crafting.goals(); j = i + d
+        if 0 <= j < len(g):
+            g[i], g[j] = g[j], g[i]; _save(); self.build(show="crafting")
+
+    def _remove_goal(self, i):
+        from . import crafting
+        g = crafting.goals()
+        item = g.pop(i)
+        if item in crafting.finished():
+            crafting.finished().remove(item); STATE.save()
+        _save(); self.build(show="crafting")
 
     # --- settings
     def settings_page(self):
@@ -848,19 +1051,38 @@ class NovaWindow(Adw.ApplicationWindow):
                   switch_row("I have a Gifted Vicious Bee", g, "gifted_vicious",
                              subtitle="Its hive bonus makes monsters respawn 15% faster, so bug runs come sooner"),
                   self._beesmas_row(g),
-                  spin_row("Hive slot", g, "hive_slot", 1, 6, cast=int, subtitle="Set automatically when Nova claims a hive"),
+                  *self._hive_rows(g),
                   night_row),
             group("Joining", None,
                   entry_row("Private server link (optional)", g, "private_server"),
                   switch_row("Reconnect if Roblox closes or disconnects", g, "reconnect"),
                   spin_row("Seconds to wait for the game to load", g, "load_wait_seconds", 10, 180, cast=int)),
-            group("Discord", "Shows \"Playing Nova Macro\" and what Nova is doing on your Discord profile. "
-                             "Discord has to be running on this computer.",
+            group("Discord", "Shows \"Playing Nova Macro\" and what Nova is doing on your Discord profile - "
+                             "handy for checking on your macro from your phone. Discord has to be running on this computer.",
                   switch_row("Discord Rich Presence", d, "enabled"),
-                  switch_row("Show honey stats", d, "show_honey_stats")),
+                  self._discord_stats_row(d)),
             group("About", f"Nova Macro {__version__} by TheYoungOven · github.com/TheYoungOven/nova-macro\n"
                            "GPL-3.0 · paths, patterns and much of the game logic come from Natro Macro "
                            "(github.com/NatroTeam/NatroMacro). Hotkeys: F1 start, F2 pause, F3 stop."))
+
+
+    def _hive_rows(self, g):
+        auto = switch_row("Find my hive slot automatically", g, "hive_auto",
+                          subtitle="Nova claims a hive when it joins, or works out which one is yours")
+        slot = spin_row("Hive slot", g, "hive_slot", 1, 6, cast=int, subtitle="Only needed if automatic is off")
+        slot.set_sensitive(not g.get("hive_auto", True))
+        auto.connect("notify::active", lambda r, _p: slot.set_sensitive(not r.get_active()))
+        return auto, slot
+
+    def _discord_stats_row(self, d):
+        from .discord import STAT_LABELS
+        exp = Adw.ExpanderRow(title="Show stats", subtitle="Pick what shows under \"Playing Nova Macro\"",
+                              show_enable_switch=True, enable_expansion=bool(d.get("show_honey_stats")))
+        exp.connect("notify::enable-expansion", lambda r, _p: (d.__setitem__("show_honey_stats", r.get_enable_expansion()), _save()))
+        chosen = d.setdefault("stats", {})
+        for key, (label, icon) in STAT_LABELS.items():
+            exp.add_row(icon_prefix(switch_row(label, chosen, key), icon, 28))
+        return exp
 
 
 class NovaApp(Adw.Application):

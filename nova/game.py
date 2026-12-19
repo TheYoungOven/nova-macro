@@ -15,7 +15,7 @@ import numpy as np
 from .ahk import Interpreter, parse_send, MATH
 from .core import vision as V
 from .core.control import CTRL
-from .settings import SETTINGS, DATA, mark, stat
+from .settings import SETTINGS, STATE, DATA, mark, stat
 
 FWD, LEFT, BACK, RIGHT = "w", "a", "s", "d"
 ROT_LEFT, ROT_RIGHT, ROT_UP, ROT_DOWN = ",", ".", "pageup", "pagedown"   # one rotate press = 45°
@@ -411,6 +411,8 @@ class Game:
                 self.press_e()
                 SETTINGS["general"]["hive_slot"] = slot
                 SETTINGS.save()
+                STATE.data["hive_slot_known"] = True
+                STATE.save()
                 CTRL.log(f"claimed hive slot {slot}")
                 self.hive_confirmed = True
                 CTRL.sleep(1)
@@ -700,6 +702,46 @@ class Game:
         if not self.claim_or_confirm_hive():
             raise Lost("couldn't get a hive after rejoining")
         return True
+
+    def tiles_to_cannon(self, timeout=25):
+        """From your hive (after a reset): how many tiles it takes to walk right to the red cannon."""
+        self.walk(5, FWD)
+        self.io.down("space", RIGHT); CTRL.sleep(0.1); self.io.up("space")
+        t0 = time.monotonic()
+        try:
+            while time.monotonic() - t0 < timeout:
+                CTRL.check()
+                if self.prompt("redcannon", 2):
+                    return (time.monotonic() - t0) * self.speed / STUDS_PER_TILE
+        finally:
+            self.io.up(RIGHT)
+        return None
+
+    def calibrate_cannon(self):
+        """With a known hive slot, remember how far past the ramp the cannon is (used to detect slots later)."""
+        self.reset()
+        tiles = self.tiles_to_cannon()
+        if tiles:
+            slot = int(SETTINGS["general"]["hive_slot"])
+            STATE.data.setdefault("calib", {})["cannon_extra"] = round(tiles - (HIVE_SPACING_TILES * slot - 4), 2)
+            STATE.save()
+
+    def detect_hive_slot(self):
+        """Work out your hive slot by timing the walk from your hive to the cannon (slot 1 is nearest)."""
+        CTRL.set_status("Finding your hive slot")
+        self.reset()
+        tiles = self.tiles_to_cannon()
+        if tiles is None:
+            CTRL.log("couldn't reach the cannon to find your hive slot - keeping slot", SETTINGS["general"]["hive_slot"])
+            return None
+        extra = STATE.data.get("calib", {}).get("cannon_extra", 6.0)
+        slot = max(1, min(6, round((tiles - extra + 4) / HIVE_SPACING_TILES)))
+        SETTINGS["general"]["hive_slot"] = slot
+        SETTINGS.save()
+        STATE.data["hive_slot_known"] = True
+        STATE.save()
+        CTRL.log(f"found your hive: slot {slot} ({tiles:.0f} tiles from the cannon)")
+        return slot
 
     def claim_or_confirm_hive(self):
         """After joining: if we already have a hive (rejoin to own server) reset finds it; otherwise claim."""

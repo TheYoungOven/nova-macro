@@ -3,7 +3,7 @@ import time
 
 from ..core.control import CTRL
 from ..core import vision as V
-from ..settings import SETTINGS, STATE, COLLECTIBLES, BEESMAS, BUGS, last, mark, stat, respawn_seconds
+from ..settings import SETTINGS, STATE, COLLECTIBLES, BEESMAS, BUGS, last, mark, stat, bug_interval
 from ..game import FWD, LEFT, BACK, RIGHT, ROT_UP, ROT_DOWN, ROT_LEFT, ROT_RIGHT, ZOOM_OUT, random_server
 
 # ---------------------------------------------------------------- collectibles
@@ -44,7 +44,7 @@ def bugs_due():
     if not b["enabled"]:
         return []
     return [k for k, (fields, respawn, min_bees, label) in BUGS.items()
-            if b.get(k) and bug_fields(k) and bees >= min_bees and now - last(f"bug_{k}") > respawn_seconds(k)]
+            if b.get(k) and bug_fields(k) and bees >= min_bees and now - last(f"bug_{k}") > bug_interval(k)]
 
 
 def bug_fields(key):
@@ -91,6 +91,7 @@ def fight_in_field(game, field, label, timeout=40):
     stat("bugs")
     if SETTINGS["bugs"]["loot"]:
         loot(game)
+        chase_loot(game, field)
     secs = SETTINGS["bugs"].get("gather_seconds", 0)
     if secs:
         CTRL.set_status(f"Bug run: gathering in {field} for {secs} s")
@@ -120,6 +121,30 @@ def loot(game, length=9, reps=3, side=LEFT):
         for _ in range(reps):
             game.walk(length, FWD); game.walk(1.5, side)
             game.walk(length, BACK); game.walk(1.5, side)
+    finally:
+        game.io.click_up()
+
+
+class _LootDone(Exception):
+    pass
+
+
+def chase_loot(game, field, seconds=12):
+    """After the sweep, walk to any loot still lying around, best first (your Loot priority)."""
+    from .. import items
+    from ..ai import tokenwalk
+    want = items.tier_weights(SETTINGS["loot"]["tiers"], SETTINGS["loot"]["ignore"])
+    end = time.monotonic() + seconds
+
+    def check():
+        if time.monotonic() > end:
+            raise _LootDone
+    CTRL.set_status("Picking up the best loot")
+    game.io.click_down()
+    try:
+        tokenwalk.run(game, field, check, margin=0.9, prefer=want, step_tiles=3.0)
+    except _LootDone:
+        pass
     finally:
         game.io.click_up()
 
@@ -252,7 +277,9 @@ def hunt_vicious(game):
 
 
 # Damage buffs first: Rage and other red tokens raise your bees' attack; bubbles and the rest are pollen.
-VB_TOKENS = {"red": 64.0, "yellow": 6.0, "bubble": 4.0, "blue": 2.0, "white": 2.0, "green": 2.0, "purple": 2.0, "pink": 2.0}
+VB_TOKENS = {"rage": 64.0, "color:red": 40.0, "focus": 32.0, "precise_mark": 32.0, "red_boost": 16.0, "haste": 16.0,
+             "token_link": 8.0, "melody": 8.0, "inspire": 6.0, "bubble": 4.0, "color:yellow": 4.0, "color:white": 2.0,
+             "color:blue": 2.0, "color:green": 2.0, "color:purple": 2.0, "color:pink": 2.0}
 VB_DODGE_LOOP = [("w", 2), ("d", 2), ("s", 2), ("a", 2), ("d", 2), ("w", 2), ("a", 2), ("s", 2)]
 
 

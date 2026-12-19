@@ -1,4 +1,4 @@
-# Nova Macro 🐝
+# Nova Macro
 
 **Made by [TheYoungOven](https://github.com/TheYoungOven).**
 
@@ -12,7 +12,11 @@ through its own interpreter. On top of that it adds its own AI features and Disc
 - **Sprinklers**: pick yours (Basic, Silver, Golden, Diamond, Supreme). Nova places them the way Natro does
   (1, 2, 3 or 4 sprinklers spread around the spot you chose).
 - **Nova AI token pattern** ("Nova AI (tokens)"): instead of a fixed path it chases the best token it can see, by
-  your token priority, without leaving the field. Tokens are told apart by colour for now.
+  your token priority, without leaving the field. Nova recognises each token (Haste, Focus, Melody, Token Link...)
+  by its real icon, and falls back to its colour when it can't tell.
+- **Token, loot and Memory Match priority**: drag-and-drop lists with every token and item and its Bee Swarm icon.
+  Link items to make them equal, or switch off the ones you don't care about. After bug kills Nova picks up the best
+  loot first, and in Memory Match it goes for the prizes you rank highest.
 - **Quests**: every giver (Black, Brown, Polar, Panda, Science, Mother, Spirit, Dapper and Gummy Bear, Bucko and
   Riley Bee, Honey Bee, Onett, Stick Bug, Bee Bear).
   - Nova reads the quest log with OCR and turns each objective into an action: gathering, bug runs, Commando,
@@ -25,17 +29,19 @@ through its own interpreter. On top of that it adds its own AI features and Disc
   stand there for the buff), and **Memory Match** (normal, mega, night, extreme, winter).
 - **Sprouts**: when the game announces a sprout, Nova goes to that field and breaks it. Each sprout type has its own
   on/off switch.
-- **Bug runs**: ladybugs, rhino beetles, spider, mantis, scorpions and werewolf, on their respawn timers.
+- **Bug runs**: ladybugs, rhino beetles, spider, mantis, scorpions and werewolf. Pick the fields per monster, how
+  often to hunt it (never faster than it respawns), and how long to gather after the kill.
 - **Collectibles**: Wealth Clock, the dispensers, ant and robo passes, Honeystorm, the sticker printer, Wind Shrine,
   and the Beesmas items.
 - **Planters** and a **planter schedule generator**.
   - Tick the planters you own and order your nectars. Nova picks the best planter for each field (Natro's
     rankings) and rotates fields every cycle.
   - It takes each planter out of your inventory and places it.
-- **Crafting goals**: pick an item (e.g. Petal Wand) and Nova works on the missing materials, then goes back to
-  your normal loop.
-  - It gathers in fields that drop them, uses dispensers, hunts Vicious Bee for Stingers, and plays Memory Match.
-  - Honey and some item counts are read from the screen. For the rest, you type in what you have.
+- **Crafting goals**: queue up what you want (e.g. Petal Wand, then Gummy Mask) and Nova works it all out.
+  - It reads your inventory by itself (no typing), and progress is saved.
+  - It runs the **Blender** for extracts, Enzymes, Oil, Glue, waxes, potions... (recipes from the Bee Swarm wiki).
+  - Raw materials come from fields, dispensers, the Vicious Bee, Memory Match or the right quests
+    (Spirit Petals only come from Spirit Bear's quests).
 - **Vicious Bee**: hunts at night by watching chat, like Natro. It can also server-hop looking for night.
 - **Automatic move speed**: opens the in-game settings menu and reads Movement Speed. It waits for haste to wear off
   first, and divides out oil, smoothie, haste+ and bear morphs. Timing a walk between hives is kept as a fallback.
@@ -58,8 +64,8 @@ You need Linux with GNOME (Ubuntu, Fedora Workstation...) and Roblox through [So
    Nova opens it and joins Bee Swarm, or switches to it if it's already running.
 2. Press **Start** (or F1). GNOME asks to share your screen: pick your monitor, turn on
    **Allow Remote Interaction** (that lets Nova move the mouse), and let it remember the choice.
-3. If you're already in a server, set **Settings → Hive slot** to your slot. If Nova joins a server itself, it claims
-   a hive and sets this automatically.
+3. Your hive slot is found automatically: Nova claims a hive when it joins, and when you're already in a server it
+   works out which hive is yours. You can turn that off in **Settings** and set the slot yourself.
 
 F3 stops Nova at any time. If something goes wrong, screenshots of it are kept in `~/.config/nova-macro/debug`.
 

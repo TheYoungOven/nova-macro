@@ -327,25 +327,44 @@ def solve_memory_match(game, key=None):
         seen[i] = img
         return img
 
-    def known_pair():
+    from .. import items
+    from ..ai import tokens
+    mmset = SETTINGS["memory_match"]
+    want = items.tier_weights(mmset["tiers"], mmset["ignore"])
+    top = max(want.values() or [1])
+    names = {}           # tile index -> item key (or None when Nova can't tell)
+
+    def item_of(i):
+        if i not in names:
+            img = seen[i].astype(np.uint8)[5:45, 5:45]
+            names[i] = tokens.classify(img, among=items.LOOT, threshold=0.45, margin=0.02)[0]
+        return names[i]
+
+    def worth(i):
+        k = item_of(i)
+        return want.get(k, 0.0) if k else top / 4      # unknown item: assume it's middling
+
+    def known_pairs():
+        """Pairs we've seen both halves of, best item first (items you switched off are left alone)."""
         open_ = [i for i in seen if i not in done]
-        for a in open_:
-            for b in open_:
-                if a < b and _same(seen[a], seen[b]):
-                    return a, b
-        return None
+        pairs = [(a, b) for a in open_ for b in open_ if a < b and _same(seen[a], seen[b])]
+        pairs = [p for p in pairs if worth(p[0]) > 0]
+        return sorted(pairs, key=lambda p: -worth(p[0]))
 
     for chance in range(10):
         CTRL.check()
         if not _mm_title(game) and chance > 0:
             break
-        pair = known_pair()
-        if pair:
-            a, b = pair
-            flip(a); flip(b)
-            done.update(pair)
-            continue
+        left = 10 - chance
+        pairs = known_pairs()
         unknown = [i for i in range(tiles) if i not in seen and i not in done]
+        # take a known pair if it's a top item, or if there's no time/room left to look for better ones
+        if pairs and (worth(pairs[0][0]) >= top or left <= len(pairs) or not unknown):
+            a, b = pairs[0]
+            CTRL.log(f"Memory Match: taking {items.name(item_of(a)) if item_of(a) else 'a pair'}")
+            flip(a); flip(b)
+            done.update(pairs[0])
+            continue
         if not unknown:
             break
         a = random.choice(unknown)
@@ -368,3 +387,62 @@ def solve_memory_match(game, key=None):
             break
         CTRL.sleep(0.25)
     CTRL.log(f"Memory Match finished ({len(done) // 2} pairs)")
+
+
+# ------------------------------------------------------------------ Blender (Natro's nm_Blender)
+def do_blender(game, item, amount):
+    """Walk to the Blender, collect anything finished, and start crafting `amount` x `item`.
+    Returns True when the craft started."""
+    from .. import crafting
+    from ..settings import STATE
+    img = crafting.BLENDER_IMAGES.get(item)
+    if not img:
+        CTRL.log(f"Nova doesn't have the Blender picture for {item} yet")
+        return False
+    W, H = game.W, game.H
+    cx, cy = W // 2, int(0.48 * H)
+    for attempt in range(2):
+        game.reset()
+        CTRL.set_status(f"Blender: making {amount} {item}" + (" (attempt 2)" if attempt else ""))
+        game.run_path("gtc", "blender")
+        CTRL.sleep(0.5)
+        if not game.e_button():
+            CTRL.log(f"no E prompt at the Blender (attempt {attempt + 1})")
+            continue
+        game.press_e(); CTRL.sleep(0.8)
+        area = V.crop(game.frame(), cx - 275, cy - 220, 550, 400)[0]
+        if V.find(area, "CancelCraft", 7):
+            game.io.move(cx + 230, cy + 130); CTRL.sleep(0.15); game.io.click()
+        if V.find(area, "EndCraftR", 6):                   # still crafting something
+            STATE.data["blender_until"] = max(STATE.data.get("blender_until", 0), time.time() + 300)
+            STATE.save()
+            CTRL.log("the Blender is still busy")
+            game.io.move(cx - 250, cy - 200); CTRL.sleep(0.15); game.io.click()
+            return False
+        if V.find(area, "EndCraftG", 6):                   # finished: collect it
+            game.io.move(cx - 120, cy + 120); CTRL.sleep(0.15); game.io.click()
+            CTRL.log("collected from the Blender")
+            CTRL.sleep(0.8)
+        for _ in range(60):                                 # flip through recipes until ours shows
+            CTRL.check()
+            if V.find(V.crop(game.frame(), cx - 275, cy - 220, 170, 245)[0], img, 4):
+                CTRL.sleep(0.2)
+                if V.find(V.crop(game.frame(), cx - 275, cy - 220, 553, 400)[0], "NoItems", 2):
+                    CTRL.log(f"not enough ingredients for {item} yet")
+                    game.io.move(cx - 250, cy - 200); CTRL.sleep(0.15); game.io.click()
+                    return False
+                game.io.move(cx, cy + 130); CTRL.sleep(0.15); game.io.click(); CTRL.sleep(0.15)
+                game.io.move(cx - 60, cy + 140); CTRL.sleep(0.15)
+                for _ in range(max(0, amount - 1)):
+                    game.io.click(); CTRL.sleep(0.03)
+                CTRL.sleep(0.2)
+                game.io.move(cx + 70, cy + 130); CTRL.sleep(0.15); game.io.click(); CTRL.sleep(0.1)
+                game.io.move(cx - 250, cy - 200); CTRL.sleep(0.15); game.io.click()
+                STATE.data["blender_until"] = time.time() + amount * 300
+                STATE.save()
+                CTRL.log(f"Blender: making {amount} {item} (ready in {amount * 5} min)")
+                return True
+            game.io.move(cx + 230, cy + 110); CTRL.sleep(0.15); game.io.click(); CTRL.sleep(0.1)
+        game.io.move(cx - 250, cy - 200); CTRL.sleep(0.15); game.io.click()
+    CTRL.log(f"couldn't start {item} in the Blender")
+    return False

@@ -246,6 +246,89 @@ def inventory_count(game, item, tol=10):
     return int(n) if n is not None else None
 
 
+def ocr_words(img, scale=2.0):
+    """Words tesseract finds, with where they are: [(text, x, y)] in img pixels (y = middle of the word)."""
+    if not have_ocr() or img.size == 0:
+        return []
+    g = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    g = cv2.resize(g, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
+    if g.mean() < 128:
+        g = 255 - g
+    _, g = cv2.threshold(g, 0, 255, cv2.THRESH_BINARY | cv2.THRESH_OTSU)
+    ok, png = cv2.imencode(".png", g)
+    try:
+        r = subprocess.run(["tesseract", "stdin", "stdout", "--psm", "11", "tsv"], input=png.tobytes(),
+                           capture_output=True, timeout=20)
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    out = []
+    for line in r.stdout.decode("utf-8", "replace").splitlines()[1:]:
+        f = line.split("\t")
+        if len(f) == 12 and f[11].strip() and f[10] not in ("-1",):
+            x, y, w, h = (int(v) for v in f[6:10])
+            out.append((f[11].strip(), (x + w / 2) / scale, (y + h / 2) / scale))
+    return out
+
+
+def read_inventory_page(game, names):
+    """Item counts visible in the open inventory right now: {name: count}. Each item shows its name and
+    'x123'; names are matched to `names` (OCR is forgiving), and the icon is used when the name is unclear."""
+    import difflib
+    from .. import items as catalog
+    from ..ai import tokens
+    top = game.yoff + 150
+    f = game.frame()
+    panel = V.crop(f, 0, top, 306, game.H - top)[0]
+    words = ocr_words(panel)
+    found = {}
+    lower = {n.lower(): n for n in names}
+    for text, x, y in words:
+        m = re.fullmatch(r"[xX×]\s*([\d,\.]+[KkMmBb]?)", text)
+        if not m:
+            continue
+        n = parse_number(m.group(1))
+        if n is None:
+            continue
+        # the item's name is the text just above / left of its count, on the same item tile
+        near = " ".join(t for t, tx, ty in words if -45 < ty - y < 8 and not re.fullmatch(r"[xX×].*\d.*", t))
+        best = difflib.get_close_matches(near.lower(), list(lower), n=1, cutoff=0.6)
+        name = lower[best[0]] if best else None
+        if not name:                              # no readable name: compare the icon at the left of the row
+            icon = panel[max(0, int(y) - 35):int(y) + 35, 0:75]
+            key, _ = tokens.classify(icon, among=catalog.LOOT, threshold=0.45, margin=0.02)
+            name = catalog.name(key) if key else None
+            if name not in names:
+                name = None
+        if name:
+            found[name] = int(n)
+    return found
+
+
+def scan_inventory(game, names, max_pages=40):
+    """Scroll through the whole inventory once and read the counts of the items in `names`."""
+    names = set(names)
+    if not names or not open_menu(game, "itemmenu"):
+        return {}
+    CTRL.set_status("Checking your inventory")
+    game.io.scroll(100, 30, game.yoff + 200, gap=0.01)          # back to the top
+    CTRL.sleep(0.5)
+    counts, last_page = {}, None
+    for _ in range(max_pages):
+        CTRL.check()
+        counts.update(read_inventory_page(game, names))
+        if names <= set(counts):
+            break
+        page = V.crop(game.frame(), 0, game.yoff + 150, 306, 200)[0]
+        if last_page is not None and page.shape == last_page.shape and \
+                float(np.mean(np.abs(page.astype(int) - last_page.astype(int)))) < 2:
+            break                                                 # the list stopped moving: bottom
+        last_page = page
+        game.io.scroll(-4, 30, game.yoff + 200, gap=0.03)
+        CTRL.sleep(0.4)
+    CTRL.log("inventory: " + (", ".join(f"{k} {v:,}" for k, v in sorted(counts.items())) or "none of the materials"))
+    return counts
+
+
 def read_honey(game):
     """Honey total shown at the top centre of the screen."""
     f = game.frame()

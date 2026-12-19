@@ -23,9 +23,32 @@ IDLE_LOOP = [("w", 3), ("d", 3), ("s", 3), ("a", 3)]
 
 
 def weights():
-    """Priority list (first = most wanted) -> weight per token kind."""
-    order = SETTINGS["ai"]["token_priority"]
-    return {k: 2.0 ** (len(order) - i) for i, k in enumerate(order) if k not in SETTINGS["ai"]["token_ignore"]}
+    """Your token tiers (and, at a lower weight, your loot tiers) -> weight per token, plus colour fallbacks."""
+    from .. import items
+    w = items.tier_weights(SETTINGS["ai"]["token_tiers"], SETTINGS["ai"]["token_ignore"])
+    top = max(w.values() or [1])
+    for k, v in items.tier_weights(SETTINGS["loot"]["tiers"], SETTINGS["loot"]["ignore"]).items():
+        w.setdefault(k, v / max(1.0, max(items.tier_weights(SETTINGS["loot"]["tiers"]).values())) * top * 0.5)
+    return with_colors(w)
+
+
+def with_colors(w):
+    """When Nova can only see a token's colour, it's worth a bit less than the best token of that colour."""
+    out = dict(w)
+    for k, v in w.items():
+        c = _color_of(k)
+        if c:
+            out["color:" + c] = max(out.get("color:" + c, 0), v * 0.6)
+    return out
+
+
+_COLOR_CACHE = {}
+
+
+def _color_of(key):
+    if key not in _COLOR_CACHE:
+        _COLOR_CACHE[key] = tokens.icon_color(key)
+    return _COLOR_CACHE[key]
 
 
 def run(game, field_name, check, margin=1.0, prefer=None, step_tiles=4.0, idle_loop=None):
@@ -35,7 +58,7 @@ def run(game, field_name, check, margin=1.0, prefer=None, step_tiles=4.0, idle_l
     fb_half, lr_half = FIELD_HALF.get(field_name.lower(), (7, 7))
     fb_half *= margin; lr_half *= margin
     pos = [0.0, 0.0]             # (forward, right) in tiles from the start
-    W = prefer or weights()
+    W = with_colors(prefer) if prefer else weights()
     loop = idle_loop or IDLE_LOOP
     idle = 0
     while True:

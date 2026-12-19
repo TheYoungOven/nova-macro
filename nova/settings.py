@@ -53,13 +53,14 @@ BUGS = {  # name: (fields it spawns in, respawn seconds, min bees, label)
 
 DEFAULTS = {
     "general": {
-        "move_method": "walk",          # walk | cannon
+        "move_method": "cannon",        # walk | cannon
         "movespeed": 28.0,               # measured automatically, can be overridden
         "auto_movespeed": True,
         "movespeed_method": "settings",  # settings = read it from the in-game settings menu; hive = time a walk
         "movespeed_recheck_minutes": 60,
         "hive_bees": 50,
         "hive_slot": 6,                  # updated automatically when Nova claims a hive
+        "hive_auto": True,               # find the hive slot by itself (claim / look for your hive)
         "load_wait_seconds": 30,
         "sober_app_id": "org.vinegarhq.Sober",
         "auto_fullscreen": False,
@@ -80,7 +81,7 @@ DEFAULTS = {
         ],
     },
     "collect": {k: False for k in COLLECTIBLES} | {"clock": True, "ant_challenge": False},
-    "bugs": {"enabled": False, "loot": True, "gather_seconds": 0,
+    "bugs": {"enabled": False, "loot": True, "gather_seconds": 0, "minutes": {k: 0 for k in BUGS},
              "fields": {k: list(v[0]) for k, v in BUGS.items()}} | {k: False for k in BUGS},
     "planters": {
         "enabled": False,
@@ -98,7 +99,9 @@ DEFAULTS = {
               "chase_fields": []},        # only these (empty = any boosted field)
     "commando": {"enabled": False, "minutes": 30, "max_fight_minutes": 10},
     "mondo": {"enabled": False, "action": "Kill", "buff_seconds": 120, "loot": True},
-    "memory_match": {"normal": False, "mega": False, "night": False, "extreme": False, "winter": False},
+    "memory_match": {"normal": False, "mega": False, "night": False, "extreme": False, "winter": False,
+                     "tiers": [], "ignore": []},
+    "loot": {"tiers": [], "ignore": []},
     "quests": {
         "enabled": False,
         "check_minutes": 5,
@@ -112,7 +115,7 @@ DEFAULTS = {
         "types": {"Basic": False, "Rare": True, "Epic": True, "Legendary": True, "Supreme": True,
                   "Moon": True, "Gummy": True, "Festive": True},
     },
-    "crafting": {"enabled": False, "goal": "Petal Wand"},
+    "crafting": {"enabled": False, "goals": [], "blender": True},
     "vicious": {
         "enabled": False,
         "server_hop": False,             # hop servers hunting night instead of waiting in one server
@@ -122,13 +125,15 @@ DEFAULTS = {
     "ai": {
         "token_pickup": True,
         "smart_nav": True,
-        "token_priority": ["bubble", "red", "blue", "yellow", "white", "green", "purple", "pink"],
+        "token_tiers": [],               # filled from items.DEFAULT_TOKEN_TIERS
         "token_ignore": [],
     },
     "discord": {
         "enabled": True,
         "client_id": "",
         "show_honey_stats": True,
+        "stats": {"honey_session": True, "honey_total": True, "honey_trips": False, "bugs": False, "vicious": True,
+                  "quests": False, "ant_challenges": False, "runtime": True},
     },
     "hotkeys": {"start": "F1", "pause": "F2", "stop": "F3"},
 }
@@ -168,6 +173,25 @@ class Store:
 
 
 SETTINGS = Store(SETTINGS_FILE, DEFAULTS)
+
+
+def _migrate():
+    """Bring older settings files up to date."""
+    from . import items
+    d = SETTINGS.data
+    ai = d["ai"]
+    ai.pop("token_priority", None)
+    ai["token_tiers"] = items.fix_tiers(ai.get("token_tiers"), items.TOKENS, items.DEFAULT_TOKEN_TIERS)
+    ai["token_ignore"] = [k for k in ai.get("token_ignore", []) if k in items.TOKENS]
+    d["loot"]["tiers"] = items.fix_tiers(d["loot"].get("tiers"), items.LOOT, items.DEFAULT_LOOT_TIERS)
+    mm_default = [list(items.EGGS[:2])] + [t for t in items.DEFAULT_LOOT_TIERS if not set(t) & set(items.EGGS[:2])]
+    d["memory_match"]["tiers"] = items.fix_tiers(d["memory_match"].get("tiers"), items.LOOT, mm_default)
+    if d.get("version", 0) < 4:            # 0.4: the cannon is the default way to travel (it's much faster)
+        d["general"]["move_method"] = "cannon"
+        d["version"] = 4
+
+
+_migrate()
 STATE = Store(STATE_FILE, {"timers": {}, "stats": {"honey_trips": 0, "bugs": 0, "vicious": 0, "servers": 0,
                                                     "quests": 0, "bosses": 0, "sprouts": 0}})
 
@@ -191,3 +215,9 @@ def respawn_seconds(bug):
     """A monster's respawn time, with the Gifted Vicious Bee's -15% when you have one."""
     t = BUGS[bug][1]
     return t * 0.85 if SETTINGS["general"].get("gifted_vicious") else t
+
+
+def bug_interval(bug):
+    """How often to hunt this monster: your own number of minutes, or its respawn time (never sooner than that)."""
+    own = (SETTINGS["bugs"].get("minutes") or {}).get(bug) or 0
+    return max(respawn_seconds(bug), own * 60)

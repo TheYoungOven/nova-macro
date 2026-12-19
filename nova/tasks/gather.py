@@ -155,9 +155,11 @@ class Gatherer:
 
     def pickup_tokens(self, check, budget=3):
         """Walk to the nearest few tokens/bubbles and come back to where the pattern started."""
+        from ..ai.tokenwalk import weights
         g = self.g
+        w = weights()
         for _ in range(budget):
-            found = tokens.detect(g.frame())
+            found = [t for t in tokens.detect(g.frame()) if w.get(t[2], 0) > 0]
             if not found:
                 return
             x, y, kind, score = found[0]

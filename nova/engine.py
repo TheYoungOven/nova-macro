@@ -5,7 +5,7 @@ import traceback
 
 from .core.control import CTRL, Stopped
 from .core.screen import Screen, ScreenError
-from .settings import SETTINGS, last, mark
+from .settings import SETTINGS, STATE, last, mark
 from . import crafting
 from .game import Game, Lost
 from .tasks.gather import Gatherer
@@ -65,6 +65,7 @@ class Engine:
             {"main": self.main_loop, "vicious_hop": lambda: others.vicious_hop_loop(self.game),
              "measure_speed": self.measure_speed, "test_night": lambda: self.game.confirm_night(),
              "teach_route": lambda: routes.record(self.game, arg),
+             "check_inventory": self.check_inventory,
              }[mode]()
         except Stopped:
             CTRL.set_status("Stopped")
@@ -120,7 +121,12 @@ class Engine:
         was_running = g.roblox_running()
         g.bring_to_front()                         # open Sober / join / bring it in front, fullscreen
         if not was_running:
-            g.claim_or_confirm_hive()
+            if g.claim_or_confirm_hive() and SETTINGS["general"].get("hive_auto", True) \
+                    and "cannon_extra" not in STATE.data.get("calib", {}):
+                g.calibrate_cannon()
+        elif SETTINGS["general"].get("hive_auto", True):   # you may have switched servers: check the slot
+            g.wait_for_game("start")
+            g.detect_hive_slot()
         self.gatherer = gatherer = Gatherer(g, self.interrupt_reason)
         self.sprouts = SproutWatch(g)
         self.quests = QuestRunner(g, gatherer, self.run_task)
@@ -180,37 +186,48 @@ class Engine:
                 g.reset()
 
     def crafting_step(self, trips):
+        item = crafting.active_goal()
+        if not item:
+            return False
+        stale = time.time() - STATE.data.get("materials_read_at", 0) > 1800
+        if trips % 4 == 0 or stale:
+            crafting.refresh_counts(self.game)          # reads your inventory; progress is saved
         act = crafting.next_action()
         if not act:
             return False
         kind, what = act
-        if trips % 4 == 0:
-            crafting.refresh_counts(self.game)
-            act = crafting.next_action()
-            if not act:
-                return False
-            kind, what = act
         if kind == "done":
-            CTRL.log(f"you have everything for the {what}! Back to the normal loop.")
-            SETTINGS["crafting"]["enabled"] = False; SETTINGS.save()
+            crafting.finished().append(item); STATE.save()
+            shop = crafting.ITEMS[item].get("shop")
+            CTRL.log(f"you have everything for the {item}!" + (f" Craft it at the {shop}." if shop else "")
+                     + (" Moving on to the next goal." if crafting.active_goal() else " Back to the normal loop."))
             return False
+        if kind == "blender":
+            mat, n = what
+            extras.do_blender(self.game, mat, n); return True
         if kind == "collect":
             others.do_collect(self.game, what); return True
         if kind == "field":
-            CTRL.set_status(f"Crafting {crafting.active_goal()}: gathering in {what}")
+            CTRL.set_status(f"Crafting {item}: gathering in {what}")
             self.gatherer.gather_once(override=what); return True
         if kind == "task" and what == "vicious":
             self.run_task("vicious"); return True
         if kind == "task" and what == "memory_match":
+            if not any(SETTINGS["memory_match"].get(k) for k in extras.MM_GAMES):
+                SETTINGS["memory_match"]["normal"] = True; SETTINGS.save()
+                CTRL.log(f"{item} needs Memory Match prizes - turned on the normal Memory Match")
             due = extras.memory_due()
             if due:
                 extras.do_memory_match(self.game, due[0]); return True
             return False          # nothing ready: normal gathering (makes honey) meanwhile
+        if kind == "quest":
+            q = SETTINGS["quests"]
+            if what and not q["givers"].get(what):
+                from .tasks.quests import GIVERS
+                q["givers"][what] = True; q["enabled"] = True; SETTINGS.save()
+                CTRL.log(f"{item} needs something only {GIVERS[what][0]}'s quests give - turned those quests on")
+            return False          # the quest runner in the normal loop does them
         return False
-
-    night_pending = False
-    vicious_done_until = 0.0
-    last_night_check = 0.0
 
     def night_now(self):
         """Cheap night check every 20 s while Vicious Bee hunting is on."""
@@ -233,6 +250,13 @@ class Engine:
         if extras.mondo_due():
             return "Mondo Chick"
         return None
+
+    def check_inventory(self):
+        g = self.game
+        g.bring_to_front()
+        g.wait_for_game("inventory")
+        crafting.refresh_counts(g, all_goals=True)
+        CTRL.set_status("Inventory checked")
 
     def measure_speed(self):
         """Read move speed from the settings menu; if that fails (or you chose hive timing),

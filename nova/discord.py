@@ -28,6 +28,36 @@ def _socket_paths():
 APP_ID = "1583718215526387734"
 
 
+STAT_LABELS = {  # setting key: (label in the app, icon)
+    "honey_session": ("Honey made this session", "honey"),
+    "honey_total": ("Your total honey", "honey_token"),
+    "honey_trips": ("Honey trips", "honey_mark"),
+    "bugs": ("Bugs killed", "ladybug"),
+    "vicious": ("Vicious Bees killed", "vicious_bee"),
+    "quests": ("Quests handed in", "ticket"),
+    "ant_challenges": ("Ant Challenges", "ant_pass"),
+    "runtime": ("How long Nova has been running", "haste"),
+}
+
+
+def stat_bits():
+    """The stats you picked, as short pieces of text: '+1.2B honey', '4.0B total', '3 Vicious'..."""
+    from . import honey
+    pick = SETTINGS["discord"].get("stats", {})
+    s = STATE["stats"]
+    bits = []
+    if honey.SESSION["now"] is not None:
+        if pick.get("honey_session"):
+            bits.append(f"+{honey.short(honey.made())} honey")
+        if pick.get("honey_total"):
+            bits.append(f"{honey.short(honey.SESSION['now'])} total")
+    for key, word in (("honey_trips", "trips"), ("bugs", "bugs"), ("vicious", "Vicious"), ("quests", "quests"),
+                      ("ant_challenges", "Ant Challenges")):
+        if pick.get(key) and s.get(key):
+            bits.append(f"{s[key]} {word}")
+    return bits
+
+
 class Presence:
     def __init__(self):
         self.sock = None
@@ -88,20 +118,16 @@ class Presence:
         self.wanted = status
 
     def _activity(self, status):
-        s = STATE["stats"]
-        bits = []
-        if SETTINGS["discord"]["show_honey_stats"]:
-            from . import honey
-            if honey.summary(): bits.append(honey.summary())
-            elif s.get("honey_trips"): bits.append(f"{s['honey_trips']} honey trips")
-            if s.get("vicious"): bits.append(f"{s['vicious']} Vicious Bees")
-            if s.get("bugs"): bits.append(f"{s['bugs']} bugs")
-        return {
+        d = SETTINGS["discord"]
+        bits = stat_bits() if d.get("show_honey_stats") else []
+        act = {
             "details": status[:120],
             "state": (" · ".join(bits) or "Bee Swarm Simulator on Linux")[:120],
-            "timestamps": {"start": self.started},
-            "assets": {"large_image": "nova", "large_text": "Nova Macro · Bee Swarm Simulator"},
+            "assets": {"large_image": "nova", "large_text": "Nova Macro by TheYoungOven"},
         }
+        if d.get("stats", {}).get("runtime", True):
+            act["timestamps"] = {"start": self.started}      # Discord shows "12:34 elapsed"
+        return act
 
     def _loop(self):
         while True:
