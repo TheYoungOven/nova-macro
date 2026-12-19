@@ -1,0 +1,101 @@
+"""Nova AI gather pattern: instead of a fixed path, chase tokens by your priority while staying
+inside the field.
+
+Every step it looks at the screen, scores every token/bubble it can see
+(priority weight / distance), and walks a short way toward the best one. It keeps a running
+estimate of where it is relative to where it started (the field centre / sprinkler) and won't
+chase anything that would take it past the field's edge. With nothing worth chasing, it walks a
+small loop back toward the centre so it keeps collecting pollen."""
+import math
+
+from ..core.control import CTRL
+from ..settings import SETTINGS
+from . import tokens
+
+FIELD_HALF = {  # rough half-size of each field in tiles (forward/back, left/right) with Natro's camera
+    "sunflower": (6, 9), "dandelion": (9, 5), "mushroom": (6, 8), "blue flower": (10, 4), "clover": (8, 7),
+    "strawberry": (6, 8), "spider": (8, 8), "bamboo": (10, 6), "pineapple": (7, 11), "stump": (6, 6),
+    "cactus": (6, 10), "pumpkin": (6, 10), "pine tree": (10, 8), "rose": (10, 6), "mountain top": (9, 7),
+    "pepper": (6, 9), "coconut": (6, 9),
+}
+PATTERN_NAME = "Nova AI (tokens)"
+IDLE_LOOP = [("w", 3), ("d", 3), ("s", 3), ("a", 3)]
+
+
+def weights():
+    """Priority list (first = most wanted) -> weight per token kind."""
+    order = SETTINGS["ai"]["token_priority"]
+    return {k: 2.0 ** (len(order) - i) for i, k in enumerate(order) if k not in SETTINGS["ai"]["token_ignore"]}
+
+
+def run(game, field_name, check, margin=1.0):
+    """Gather in the field until check() raises (bag full / time / interrupt)."""
+    fb_half, lr_half = FIELD_HALF.get(field_name.lower(), (7, 7))
+    fb_half *= margin; lr_half *= margin
+    pos = [0.0, 0.0]             # (forward, right) in tiles from the start
+    W = weights()
+    idle = 0
+    step_tiles = 4.0
+    while True:
+        CTRL.check(); check()
+        found = tokens.detect(game.frame(), max_items=12)
+        best, best_score = None, 0.0
+        for x, y, kind, conf in found:
+            w = W.get(kind, 0)
+            if not w:
+                continue
+            fwd, right = _screen_to_tiles(game, x, y)
+            tx, ty = pos[0] + fwd, pos[1] + right
+            if abs(tx) > fb_half or abs(ty) > lr_half:
+                continue                  # outside the field
+            dist = math.hypot(fwd, right) + 1.0
+            score = w * conf / dist
+            if score > best_score:
+                best, best_score = (fwd, right), score
+        if best:
+            idle = 0
+            fwd, right = best
+            n = min(step_tiles, max(abs(fwd), abs(right)))
+            keys = []
+            if abs(fwd) > 0.5:
+                keys.append("w" if fwd > 0 else "s")
+            if abs(right) > 0.5:
+                keys.append("d" if right > 0 else "a")
+            if not keys:
+                keys = ["w"]
+            game.walk(n, *keys, check=check)
+            _track(pos, n, keys)
+            continue
+        # nothing worth chasing: drift back to the centre, then walk a small loop
+        if math.hypot(*pos) > 2.5:
+            keys = []
+            if abs(pos[0]) > 1:
+                keys.append("s" if pos[0] > 0 else "w")
+            if abs(pos[1]) > 1:
+                keys.append("a" if pos[1] > 0 else "d")
+            n = min(step_tiles, max(abs(pos[0]), abs(pos[1])))
+            game.walk(n, *keys, check=check)
+            _track(pos, n, keys)
+        else:
+            key, n = IDLE_LOOP[idle % len(IDLE_LOOP)]
+            idle += 1
+            game.walk(n, key, check=check)
+            _track(pos, n, [key])
+
+
+def _screen_to_tiles(game, x, y):
+    """Very rough ground projection for Natro's zoomed-out, tilted camera."""
+    W, H = game.W, game.H
+    dx = (x - W / 2) / (W / 2)            # -1 .. 1
+    dy = (H * 0.62 - y) / (H / 2)         # >0 means ahead of the player
+    depth = 1.0 + max(0.0, dy) * 1.8      # things higher on screen are further away
+    return dy * 9 * depth, dx * 10 * depth
+
+
+def _track(pos, n, keys):
+    per = n / math.sqrt(len(keys))        # diagonal walking splits speed between the two axes
+    for k in keys:
+        if k == "w": pos[0] += per
+        elif k == "s": pos[0] -= per
+        elif k == "d": pos[1] += per
+        elif k == "a": pos[1] -= per

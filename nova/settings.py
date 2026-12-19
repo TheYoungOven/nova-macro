@@ -1,0 +1,178 @@
+"""Nova settings (what the user chose) and state (timers Nova remembers), stored as JSON in ~/.config/nova-macro."""
+import copy
+import json
+import os
+import threading
+from pathlib import Path
+
+CONFIG_DIR = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "nova-macro"
+SETTINGS_FILE = CONFIG_DIR / "settings.json"
+STATE_FILE = CONFIG_DIR / "state.json"
+DATA = Path(__file__).resolve().parent / "data"
+
+FIELD_DEFAULTS = json.loads((DATA / "field_defaults.json").read_text())
+FIELDS = list(FIELD_DEFAULTS)
+PATTERNS = ["Nova AI (tokens)"] + sorted(p.stem for p in (DATA / "natro" / "patterns").glob("*.ahk"))
+
+COLLECTIBLES = {  # name: (natro gtc path, cooldown seconds, label)
+    "clock": ("clock", 3600, "Wealth Clock"),
+    "honeydis": ("honeydis", 3600, "Honey Dispenser"),
+    "treatdis": ("treatdis", 3600, "Treat Dispenser"),
+    "blueberrydis": ("blueberrydis", 14400, "Blueberry Dispenser"),
+    "strawberrydis": ("strawberrydis", 14400, "Strawberry Dispenser"),
+    "coconutdis": ("coconutdis", 14400, "Coconut Dispenser"),
+    "gluedis": ("gluedis", 79200, "Glue Dispenser"),
+    "royaljellydis": ("royaljellydis", 79200, "Royal Jelly Dispenser (cannon)"),
+    "antpass": ("antpass", 7200, "Ant Pass Dispenser"),
+    "robopass": ("robopass", 79200, "Robo Pass Dispenser"),
+    "honeystorm": ("honeystorm", 14400, "Honeystorm"),
+    "stickerprinter": ("stickerPrinter", 3600, "Sticker Printer"),
+    "WindShrine": ("WindShrine", 3600, "Wind Shrine"),
+    "stockings": ("stockings", 3600, "Stockings (Beesmas)"),
+    "wreath": ("wreath", 1800, "Honey Wreath (Beesmas)"),
+    "feast": ("feast", 5400, "Beesmas Feast"),
+    "gingerbread": ("gingerbread", 7200, "Gingerbread House (Beesmas)"),
+    "snowmachine": ("snowmachine", 7200, "Snow Machine (Beesmas)"),
+    "candles": ("candles", 14400, "Candles (Beesmas)"),
+    "samovar": ("samovar", 21600, "Samovar (Beesmas)"),
+    "lidart": ("lidart", 28800, "Lid Art (Beesmas)"),
+    "gummybeacon": ("gummybeacon", 28800, "Gummy Beacon (cannon)"),
+}
+
+BUGS = {  # name: (fields to visit, respawn seconds, min bees, label)
+    "ladybugs": (["Strawberry", "Mushroom", "Clover"], 330, 0, "Ladybugs"),
+    "rhinobeetles": (["Blue Flower", "Clover", "Bamboo", "Pineapple"], 330, 0, "Rhino Beetles"),
+    "spider": (["Spider"], 1830, 5, "Spider"),
+    "mantis": (["Pineapple", "Pine Tree"], 1230, 10, "Mantis"),
+    "scorpions": (["Rose"], 1230, 10, "Scorpions"),
+    "werewolf": (["Pumpkin"], 3630, 15, "Werewolf"),
+}
+
+DEFAULTS = {
+    "general": {
+        "move_method": "walk",          # walk | cannon
+        "movespeed": 28.0,               # measured automatically, can be overridden
+        "auto_movespeed": True,
+        "movespeed_method": "settings",  # settings = read it from the in-game settings menu; hive = time a walk
+        "movespeed_recheck_minutes": 60,
+        "hive_bees": 50,
+        "hive_slot": 6,                  # updated automatically when Nova claims a hive
+        "load_wait_seconds": 30,
+        "sober_app_id": "org.vinegarhq.Sober",
+        "place_id": 1537690962,
+        "private_server": "",            # optional private server link to (re)join
+        "reconnect": True,
+        "key_delay_ms": 20,
+    },
+    "gather": {
+        "enabled": True,
+        "sprinkler": "Supreme",          # None, Basic, Silver, Golden, Diamond, Supreme
+        "fields": [
+            dict(name="Pine Tree", enabled=True, **FIELD_DEFAULTS["Pine Tree"]),
+            dict(name="Pineapple", enabled=False, **FIELD_DEFAULTS["Pineapple"]),
+            dict(name="Sunflower", enabled=False, **FIELD_DEFAULTS["Sunflower"]),
+        ],
+    },
+    "collect": {k: False for k in COLLECTIBLES} | {"clock": True},
+    "bugs": {"enabled": False, "loot": True} | {k: False for k in BUGS},
+    "planters": {
+        "enabled": False,
+        "slots": [
+            {"enabled": False, "hotbar": 3, "planter": "", "field": "Sunflower", "hours": 4.0},
+            {"enabled": False, "hotbar": 4, "planter": "", "field": "Dandelion", "hours": 4.0},
+            {"enabled": False, "hotbar": 5, "planter": "", "field": "Blue Flower", "hours": 4.0},
+        ],
+        "owned": ["PlasticPlanter", "CandyPlanter", "BlueClayPlanter", "RedClayPlanter"],
+        "nectar_priority": ["Motivating", "Satisfying", "Comforting", "Refreshing", "Invigorating"],
+        "harvest_every": 0,              # 0 = full growth
+    },
+    "boost": {"blue": False, "red": False, "mountain": False},
+    "commando": {"enabled": False, "minutes": 30, "max_fight_minutes": 10},
+    "mondo": {"enabled": False, "action": "Kill", "buff_seconds": 120, "loot": True},
+    "memory_match": {"normal": False, "mega": False, "night": False, "extreme": False, "winter": False},
+    "quests": {
+        "enabled": False,
+        "check_minutes": 5,
+        "givers": {"polar": True, "black": False, "brown": False, "bucko": False, "riley": False, "honey": False},
+        "order": ["polar", "black", "brown", "bucko", "riley", "honey", "panda", "science", "mother", "spirit",
+                  "dapper", "gummy", "onett", "stickbug", "beebear"],
+        "color_fields": {"white": "Pineapple", "blue": "Pine Tree", "red": "Rose"},
+    },
+    "sprouts": {
+        "enabled": False, "max_minutes": 10,
+        "types": {"Basic": False, "Rare": True, "Epic": True, "Legendary": True, "Supreme": True,
+                  "Moon": True, "Gummy": True, "Festive": True},
+    },
+    "crafting": {"enabled": False, "goal": "Petal Wand"},
+    "vicious": {
+        "enabled": False,
+        "server_hop": False,             # hop servers hunting night instead of waiting in one server
+        "fields": ["Pepper", "Mountain Top", "Rose", "Cactus", "Spider", "Clover"],
+        "after_kill_wait": 5,
+    },
+    "ai": {
+        "token_pickup": True,
+        "smart_nav": True,
+        "token_priority": ["bubble", "red", "blue", "yellow", "white", "green", "purple", "pink"],
+        "token_ignore": [],
+    },
+    "discord": {
+        "enabled": True,
+        "client_id": "",
+        "show_honey_stats": True,
+    },
+    "hotkeys": {"start": "F1", "pause": "F2", "stop": "F3"},
+}
+
+
+def _merge(base, over):
+    out = copy.deepcopy(base)
+    for k, v in (over or {}).items():
+        if isinstance(v, dict) and isinstance(out.get(k), dict):
+            out[k] = _merge(out[k], v)
+        else:
+            out[k] = v
+    return out
+
+
+class Store:
+    def __init__(self, path, defaults):
+        self.path, self.defaults = path, defaults
+        self.lock = threading.RLock()
+        self.data = self.load()
+
+    def load(self):
+        try:
+            return _merge(self.defaults, json.loads(self.path.read_text()))
+        except (OSError, ValueError):
+            return copy.deepcopy(self.defaults)
+
+    def save(self):
+        with self.lock:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self.path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(self.data, indent=2))
+            tmp.replace(self.path)
+
+    def __getitem__(self, k):
+        return self.data[k]
+
+
+SETTINGS = Store(SETTINGS_FILE, DEFAULTS)
+STATE = Store(STATE_FILE, {"timers": {}, "stats": {"honey_trips": 0, "bugs": 0, "vicious": 0, "servers": 0,
+                                                    "quests": 0, "bosses": 0, "sprouts": 0}})
+
+
+def last(name):
+    return STATE["timers"].get(name, 0)
+
+
+def mark(name, when=None):
+    import time
+    STATE["timers"][name] = time.time() if when is None else when
+    STATE.save()
+
+
+def stat(name, n=1):
+    STATE["stats"][name] = STATE["stats"].get(name, 0) + n
+    STATE.save()
