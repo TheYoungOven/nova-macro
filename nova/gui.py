@@ -872,18 +872,17 @@ class NovaWindow(Adw.ApplicationWindow):
                 row.set_subtitle("Route from Natro")
             else:
                 row.set_subtitle("Taught route ✓" if routes.exists(f"giver_{key}") else "Needs a route: press Teach, then in Roblox F4 to start and F5 at the E prompt")
-                teach = Gtk.Button(label="Teach", valign=Gtk.Align.CENTER)
-                teach.connect("clicked", lambda *_a, k=key: self.engine.start("teach_route", f"giver_{k}"))
-                row.add_prefix(teach)
+                for w in self._teach_buttons(f"giver_{key}"):
+                    row.add_prefix(w)
             giver_rows.append(row)
         place_rows = []
         for key, title, why in (("red_portal", "Red portal", "For \"use the red portal\" quests"),
                                 ("blue_portal", "Blue portal", "For \"use the blue portal\" quests"),
                                 ("badge_guild", "Badge Bearer's Guild", "Where Nova claims badges for badge quests")):
             row = Adw.ActionRow(title=title, subtitle=("Taught route ✓ - " if routes.exists(key) else "Not taught - ") + why)
-            teach = Gtk.Button(label="Teach", valign=Gtk.Align.CENTER)
-            teach.connect("clicked", lambda *_a, k=key: self.engine.start("teach_route", k))
-            row.add_suffix(teach); place_rows.append(row)
+            for w in self._teach_buttons(key):
+                row.add_suffix(w)
+            place_rows.append(row)
         unlock_rows = []
         unlocks = STATE.data.setdefault("unlocks", {})
         for r in load_rules():
@@ -939,6 +938,41 @@ class NovaWindow(Adw.ApplicationWindow):
             group("Unlocks", "Things some quests need. Nova ticks them when it gets them; you can tick ones you already have.",
                   *unlock_rows),
             group("Last quest log read", None, log_label))
+
+    def _teach_buttons(self, key):
+        from .tasks import routes
+        """Teach (or Teach again) plus Forget for a taught route. Shows it's waiting while teaching."""
+        taught = routes.exists(key)
+        teach = Gtk.Button(label="Teach again" if taught else "Teach", valign=Gtk.Align.CENTER)
+        if not taught:
+            teach.add_css_class("suggested-action")
+        teach.connect("clicked", lambda b: self._start_teach(b, key))
+        out = [teach]
+        if taught:
+            forget = Gtk.Button(icon_name="user-trash-symbolic", valign=Gtk.Align.CENTER, tooltip_text="Forget this route")
+            forget.add_css_class("flat")
+            forget.connect("clicked", lambda *_: (routes.forget(key), self.toast(f"Forgot the route to {routes.label(key)}"),
+                                                  self.build(show="quests")))
+            out.append(forget)
+        return out
+
+    def _start_teach(self, button, key):
+        from .tasks import routes
+        if self.engine.running:
+            self.toast("Stop the macro first"); return
+        button.set_label("Press F4 in Roblox…")
+        button.set_sensitive(False)
+        self.toast(f"Teaching {routes.label(key)}: go into Roblox and press F4")
+        self.engine.start("teach_route", key)
+
+        def wait():
+            if self.engine.running:
+                return True
+            self.toast(f"Route to {routes.label(key)} saved ✓" if routes.exists(key)
+                       else f"Route to {routes.label(key)} wasn't saved - see the Activity log")
+            self.build(show="quests")
+            return False
+        GLib.timeout_add(500, wait)
 
     def _bees_group(self):
         """Royal Jelly / feeding / levelling quests: which bee, and what Nova may do."""

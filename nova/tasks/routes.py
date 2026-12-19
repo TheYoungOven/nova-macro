@@ -41,7 +41,7 @@ def ding(kind="start"):
             import winsound
             winsound.MessageBeep(0x40 if kind == "start" else 0)
         else:
-            sound = {"start": "bell", "done": "complete", "bad": "dialog-warning"}[kind]
+            sound = {"heard": "button-pressed", "start": "bell", "done": "complete", "bad": "dialog-warning"}[kind]
             subprocess.Popen(["canberra-gtk-play", "-i", sound], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     except Exception:
         pass
@@ -78,6 +78,7 @@ def record(game, name, timeout=600):
         CTRL.check()
         if time.monotonic() - t_wait > timeout:
             CTRL.log("route teaching timed out (F4 was never pressed)"); finish.set(); return False
+    ding("heard")                                 # F4 heard
     CTRL.set_status("Resetting you - wait for the ding, then walk")
     game.reset()                                  # every route starts at the hive, camera lined up
     game.io.release_all()
@@ -124,6 +125,10 @@ def _walk_seconds(events):
         if not down and since is not None:
             total += t - since; since = None
     return total
+
+
+def forget(name):
+    (ROUTES / f"{name}.json").unlink(missing_ok=True)
 
 
 def label(name):
