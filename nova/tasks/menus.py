@@ -12,7 +12,7 @@ import numpy as np
 
 from ..core import vision as V
 from ..core.control import CTRL
-from ..settings import SETTINGS
+from ..settings import stat, SETTINGS
 
 MENU_X = {"itemmenu": 30, "questlog": 85, "beemenu": 140, "badgelist": 195, "settingsmenu": 250, "shopmenu": 305}
 
@@ -279,8 +279,24 @@ def read_inventory_page(game, names):
     top = game.yoff + 150
     f = game.frame()
     panel = V.crop(f, 0, top, 306, game.H - top)[0]
-    words = ocr_words(panel)
     found = {}
+    # 1) by picture, like Natro (and the treat test): find the item's icon, read the "x123" beside it
+    for name in names:
+        img = _item_image(name)
+        if not img:
+            continue
+        hit = V.find(panel, img, 10)
+        if not hit:
+            continue
+        strip = V.crop(f, 80, top + hit[1], 226, 80)[0]
+        m = re.search(r"x\s*([\d,\.]+[KkMmBb]?)", ocr(strip, psm=7))
+        n = parse_number(m.group(1)) if m else None
+        if n is not None:
+            found[name] = int(n)
+    if set(names) <= set(found):
+        return found
+    # 2) by reading names (items Nova has no picture of)
+    words = ocr_words(panel)
     lower = {n.lower(): n for n in names}
     for text, x, y in words:
         m = re.fullmatch(r"[xX×]\s*([\d,\.]+[KkMmBb]?)", text)
@@ -304,6 +320,12 @@ def read_inventory_page(game, names):
     return found
 
 
+def _item_image(name):
+    """The Natro inventory picture for an item name (e.g. 'Moon Charm' -> 'MoonCharm'), if Nova has it."""
+    key = name.replace(" ", "").replace("-", "")
+    return key if (V.NATRO / "bitmaps" / f"{key}.png").exists() else None
+
+
 def scan_inventory(game, names, max_pages=40):
     """Scroll through the whole inventory once and read the counts of the items in `names`."""
     names = set(names)
@@ -325,6 +347,8 @@ def scan_inventory(game, names, max_pages=40):
         last_page = page
         game.io.scroll(-4, 30, game.yoff + 200, gap=0.03)
         CTRL.sleep(0.4)
+    if not counts:                        # nothing read at all: keep a picture so it can be fixed
+        game.save_debug("inventory_unreadable")
     CTRL.log("inventory: " + (", ".join(f"{k} {v:,}" for k, v in sorted(counts.items())) or "none of the materials"))
     return counts
 
@@ -334,3 +358,50 @@ def read_honey(game):
     f = game.frame()
     area = V.crop(f, game.W // 2 - 260, game.yoff, 240, 40)[0]
     return parse_number(ocr(area, psm=7))
+
+
+def claim_badge(game, words):
+    """Open the badge menu, scroll to the badge whose name has `words` (e.g. ["clover"]), click it and press
+    Claim. Returns True if a Claim button was pressed."""
+    words = [w.lower() for w in words if w]
+    if not words or not open_menu(game, "badgelist"):
+        return False
+    CTRL.set_status("Claiming a badge")
+    top = game.yoff + 150
+    game.io.scroll(100, 30, game.yoff + 200, gap=0.01)          # top of the list
+    CTRL.sleep(0.5)
+    last_page = None
+    try:
+        for _ in range(40):
+            CTRL.check()
+            f = game.frame()
+            panel = V.crop(f, 0, top, 306, game.H - top)[0]
+            seen = ocr_words(panel)
+            for text, x, y in seen:
+                line = " ".join(t.lower() for t, tx, ty in seen if abs(ty - y) < 10)
+                if all(w in line for w in words):
+                    game.io.click(int(x), int(top + y)); CTRL.sleep(0.8)
+                    return _press_claim(game)
+            page = panel[:200]
+            if last_page is not None and float(np.mean(np.abs(page.astype(int) - last_page.astype(int)))) < 2:
+                break                                                 # bottom of the list
+            last_page = page
+            game.io.scroll(-4, 30, game.yoff + 200, gap=0.03)
+            CTRL.sleep(0.4)
+        CTRL.log(f"couldn't find the {' '.join(words)} badge in the badge menu")
+        return False
+    finally:
+        close_menus(game)
+
+
+def _press_claim(game):
+    """Click the Claim button the badge shows (found by reading the screen)."""
+    for _ in range(3):
+        for text, x, y in ocr_words(game.frame()):
+            if text.lower().strip(".!:") in ("claim", "claim!"):
+                game.io.click(int(x), int(y)); CTRL.sleep(0.8)
+                CTRL.log("claimed a badge"); stat("badges")
+                return True
+        CTRL.sleep(0.5)
+    CTRL.log("no Claim button on that badge (not earned yet?)")
+    return False

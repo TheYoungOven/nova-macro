@@ -871,14 +871,13 @@ class NovaWindow(Adw.ApplicationWindow):
             if path:
                 row.set_subtitle("Route from Natro")
             else:
-                row.set_subtitle("Taught route ✓" if routes.exists(f"giver_{key}") else "Needs a route: press Teach, then in Roblox F4 to start and F5 at the E prompt")
+                row.set_subtitle(("Route that comes with Nova ✓ (Teach to use your own)" if routes.is_default(f"giver_{key}") else "Taught route ✓") if routes.exists(f"giver_{key}") else "Needs a route: press Teach, then in Roblox F4 to start and F5 at the E prompt")
                 for w in self._teach_buttons(f"giver_{key}"):
                     row.add_prefix(w)
             giver_rows.append(row)
         place_rows = []
         for key, title, why in (("red_portal", "Red portal", "For \"use the red portal\" quests"),
-                                ("blue_portal", "Blue portal", "For \"use the blue portal\" quests"),
-                                ("badge_guild", "Badge Bearer's Guild", "Where Nova claims badges for badge quests")):
+                                ("blue_portal", "Blue portal", "For \"use the blue portal\" quests")):
             row = Adw.ActionRow(title=title, subtitle=("Taught route ✓ - " if routes.exists(key) else "Not taught - ") + why)
             for w in self._teach_buttons(key):
                 row.add_suffix(w)
@@ -907,7 +906,7 @@ class NovaWindow(Adw.ApplicationWindow):
                      "🌬️ Donate to the Wind Shrine", "🗣️ Talk to quest givers and hand quests in",
                      "👑 Royal Jelly, feeding and levelling quests (on the bee you pick)",
                      "🪲 Boss fights: King Beetle, Tunnel Bear, Stump Snail, Coconut Crab",
-                     "🏅 Badges: earns them in the right field, then claims them (teach the Guild once)",
+                     "🏅 Badges: earns them in the right field, then claims them in the badge menu",
                      "🌀 Red and blue portal (teach the way once)",
                      "🔓 Do another giver's quests first when one needs an unlock (like the Translator)"):
             can.add_row(Adw.ActionRow(title=line))
@@ -948,7 +947,7 @@ class NovaWindow(Adw.ApplicationWindow):
             teach.add_css_class("suggested-action")
         teach.connect("clicked", lambda b: self._start_teach(b, key))
         out = [teach]
-        if taught:
+        if taught and not routes.is_default(key):
             forget = Gtk.Button(icon_name="user-trash-symbolic", valign=Gtk.Align.CENTER, tooltip_text="Forget this route")
             forget.add_css_class("flat")
             forget.connect("clicked", lambda *_: (routes.forget(key), self.toast(f"Forgot the route to {routes.label(key)}"),

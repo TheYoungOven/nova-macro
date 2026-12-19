@@ -324,13 +324,10 @@ class QuestRunner:
             self.gatherer.gather_once(override=field); did = True
         elif bug:
             self.run_task("bug", bug); did = True
-        if routes.exists("badge_guild"):
-            CTRL.set_status("Claiming badges at the Badge Bearer's Guild")
-            self.g.reset(); routes.play(self.g, "badge_guild"); CTRL.sleep(0.3); self.g.press_e(); CTRL.sleep(2)
-            menus.close_menus(self.g)
-        elif did:
-            CTRL.log("teach Nova the way to the Badge Bearer's Guild (Quests page) so it can claim badges")
-        else:
+        key_words = [field] if field else ([BUGS[bug][3].rstrip("s")] if bug else [])
+        if did and key_words:
+            menus.claim_badge(self.g, key_words[0].split())
+        elif not did:
             CTRL.log(f"quest skipped: not sure how to earn \"{obj}\"")
         return did
 

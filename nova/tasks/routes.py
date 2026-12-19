@@ -5,6 +5,7 @@ your hive, camera lined up), then records the keys you press while you walk. Pre
 standing where the "E" prompt shows - you don't need to talk to anyone. Replaying scales walking time
 by your move speed, so a route taught at speed 28 still lands right at speed 33."""
 import json
+from pathlib import Path
 import threading
 import time
 
@@ -13,13 +14,25 @@ from ..core.platform import watch_keys
 from ..settings import CONFIG_DIR, SETTINGS
 
 ROUTES = CONFIG_DIR / "routes"
+DEFAULTS = Path(__file__).resolve().parent.parent / "data" / "routes"     # routes that come with Nova
+SLOT_TILES = 9.2                                                        # hive slots are this far apart
+
+
+def _file(name):
+    """Your own taught route if you have one, else the one that comes with Nova."""
+    mine = ROUTES / f"{name}.json"
+    return mine if mine.exists() else DEFAULTS / f"{name}.json"
+
+
+def is_default(name):
+    return not (ROUTES / f"{name}.json").exists() and (DEFAULTS / f"{name}.json").exists()
 RECORDED = {"w", "a", "s", "d", "space", ",", ".", "pageup", "pagedown", "i", "o", "shift"}
 MOVE_KEYS = {"w", "a", "s", "d"}
 
 
 def exists(name):
     """A taught route that's real (a too-short recording from an older Nova doesn't count)."""
-    p = ROUTES / f"{name}.json"
+    p = _file(name)
     if not p.exists():
         return False
     try:
@@ -104,7 +117,8 @@ def record(game, name, timeout=600):
                  "after you respawn, then walk the whole way and press F5 at the E prompt.")
         return False
     ROUTES.mkdir(parents=True, exist_ok=True)
-    (ROUTES / f"{name}.json").write_text(json.dumps({"speed": game.speed, "events": events}))
+    (ROUTES / f"{name}.json").write_text(json.dumps({"speed": game.speed, "events": events,
+                                                     "slot": SETTINGS["general"].get("hive_slot", 6)}))
     ding("done")
     at_e = game.e_button()
     CTRL.log(f"saved route to {label(name)} ({walked:.0f} s of walking)"
@@ -136,7 +150,15 @@ def label(name):
 
 
 def play(game, name):
-    data = json.loads((ROUTES / f"{name}.json").read_text())
+    data = json.loads(_file(name).read_text())
+    slot = SETTINGS["general"].get("hive_slot", 6)
+    taught_at = data.get("slot", slot)
+    if taught_at != slot:                       # taught from another hive: walk over to that hive first
+        from ..game import FWD, BACK, LEFT, RIGHT
+        game.walk(5, FWD)
+        side = SLOT_TILES * (slot - taught_at)
+        game.walk(abs(side), RIGHT if side > 0 else LEFT)
+        game.walk(5, BACK)
     scale = float(data["speed"]) / game.speed
     held, now_rec, start = set(), 0.0, time.monotonic()
     # while any movement key is held, recorded time is stretched by the speed ratio

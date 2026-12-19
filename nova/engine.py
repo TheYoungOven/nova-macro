@@ -191,8 +191,8 @@ class Engine:
         item = crafting.active_goal()
         if not item:
             return False
-        stale = time.time() - STATE.data.get("materials_read_at", 0) > 1800
-        if trips % 4 == 0 or stale:
+        stale = time.time() - STATE.data.get("materials_read_at", 0) > 600     # re-check every 10 minutes
+        if stale:
             crafting.refresh_counts(self.game)          # reads your inventory; progress is saved
         act = crafting.next_action()
         if not act:
