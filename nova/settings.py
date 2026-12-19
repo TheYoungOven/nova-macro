@@ -115,7 +115,7 @@ DEFAULTS = {
         "types": {"Basic": False, "Rare": True, "Epic": True, "Legendary": True, "Supreme": True,
                   "Moon": True, "Gummy": True, "Festive": True},
     },
-    "crafting": {"enabled": False, "goals": [], "blender": True},
+    "crafting": {"enabled": False, "goals": [], "blender": True, "session_only": False},
     "vicious": {
         "enabled": False,
         "server_hop": False,             # hop servers hunting night instead of waiting in one server

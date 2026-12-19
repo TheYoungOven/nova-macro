@@ -81,6 +81,13 @@ PREFER_DROPS = {"Glitter", "Star Jelly", "Moon Charm", "Super Smoothie", "Turpen
                 "Loaded Dice", "Smooth Dice"}
 
 
+# Hard to get again: when you queue several goals, Nova keeps these for later goals instead of using them up.
+HARD = {"Spirit Petal", "Star Jelly", "Glitter", "Magic Bean", "Diamond Egg", "Neonberry", "Bitterberry",
+        "Honeysuckle", "Whirligig", "Field Dice", "Moon Charm", "Royal Jelly", "Super Smoothie", "Turpentine",
+        "Swirled Wax", "Caustic Wax", "Hard Wax", "Purple Potion", "Stinger"} | set(MANUAL)
+SESSION = {"baseline": None}      # what you had when Nova first looked this session
+
+
 def use_blender():
     return SETTINGS["crafting"].get("blender", True)
 
@@ -122,10 +129,25 @@ def active_goal():
     return None
 
 
+def available(item):
+    """What Nova may use for `item`: everything you have, or only what you got this session (Crafting setting),
+    minus hard-to-get materials your later goals need."""
+    h = dict(have())
+    if SETTINGS["crafting"].get("session_only") and SESSION["baseline"] is not None:
+        h = {m: max(0, n - SESSION["baseline"].get(m, 0)) for m, n in h.items()}
+    todo = [g for g in goals() if g not in finished()]
+    later = todo[todo.index(item) + 1:] if item in todo else []
+    for g in later:
+        for m, n in needs(g).items():
+            if m in HARD:
+                h[m] = max(0, h.get(m, 0) - n)
+    return h
+
+
 def plan(item):
     """Everything still needed for `item`: {'raw': {material: n}, 'blend': [(item, n), ...] (ingredients first),
     'manual': {material: n}}. Uses what you already have at every level."""
-    stock = dict(have())
+    stock = available(item)
     raw, manual, blend = {}, {}, []
 
     def need(mat, n):
@@ -161,8 +183,8 @@ def missing(item):
     return {m: n - h.get(m, 0) for m, n in needs(item).items() if h.get(m, 0) < n}
 
 
-def can_blend(mat, n):
-    h = have()
+def can_blend(mat, n, item=None):
+    h = available(item) if item else have()
     return all(h.get(ing, 0) >= k * n for ing, k in BLENDER[mat].items())
 
 
@@ -181,8 +203,8 @@ def next_action():
         return ("done", item)
     if p["blend"] and not blender_busy():
         for mat, n in p["blend"]:
-            if can_blend(mat, 1):
-                h = have()
+            if can_blend(mat, 1, item):
+                h = available(item)
                 most = min(h.get(ing, 0) // k for ing, k in BLENDER[mat].items())
                 return ("blender", (mat, int(min(n, most, 999))))
     for mat in list(p["raw"]) + [m for m, _ in p["blend"]]:
@@ -220,6 +242,8 @@ def refresh_counts(game, all_goals=False):
     counts = menus.scan_inventory(game, wanted)
     for m in wanted:
         set_have(m, counts.get(m, 0))        # not in the inventory = you have none
+    if SESSION["baseline"] is None:
+        SESSION["baseline"] = dict(have())   # "this session" starts from here
     menus.close_menus(game)
 
 

@@ -962,7 +962,8 @@ class NovaWindow(Adw.ApplicationWindow):
                 goals.append(add_model.get_string(i)); _save()
                 GLib.idle_add(lambda: self.build(show="crafting"))
         add.connect("notify::selected", added)
-        add_row = Adw.ActionRow(title="Goals", subtitle="Nova works on the first unfinished one. Progress is saved.")
+        add_row = Adw.ActionRow(title="Goals", subtitle="Done in order. Hard-to-get materials a later goal needs "
+                                                         "are saved for it. Progress is saved.")
         add_row.add_suffix(add)
         check = Gtk.Button(label="Check my inventory", valign=Gtk.Align.CENTER)
         check.connect("clicked", lambda *_: self.engine.start("check_inventory"))
@@ -980,7 +981,10 @@ class NovaWindow(Adw.ApplicationWindow):
                             "blends what the Blender can make, and gets the raw materials from fields, dispensers, "
                             "the Vicious Bee, Memory Match or the right quests." +
                             (f"\nThe Blender is busy for about {busy} more min." if busy else ""),
-                            switch_row("Work on my goals", c, "enabled"), add_row, check_row, blender_row))
+                            switch_row("Work on my goals", c, "enabled"), add_row, check_row, blender_row,
+                            switch_row("Only use what I earn this session", c, "session_only",
+                                       subtitle="Keeps the materials you already had. Off = use everything to reach "
+                                                "the goal")))
         h = crafting.have()
         for idx, item in enumerate(goals):
             r = crafting.ITEMS[item]
