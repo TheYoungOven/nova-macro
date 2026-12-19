@@ -288,6 +288,9 @@ class QuestRunner:
                 SETTINGS["quests"]["order"].insert(0, other)
             SETTINGS.save()
             return True if (other not in self.log and self.turn_in(other)) else None
+        if kind in ("jelly", "feed", "level"):  # Royal Jelly / feeding / levelling on the bee you picked
+            from . import bees
+            return bees.quest_action(g, a)
         if kind == "manual":                    # something Nova can't do: say what, skip this quest for now
             CTRL.log(f"quest skipped: \"{a.get('_obj', '?')}\" - {a.get('why', 'needs you')}")
             return False

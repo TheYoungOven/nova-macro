@@ -66,6 +66,8 @@ class Engine:
              "measure_speed": self.measure_speed, "test_night": lambda: self.game.confirm_night(),
              "teach_route": lambda: routes.record(self.game, arg),
              "check_inventory": self.check_inventory,
+             "snap_hive": self.snap_hive,
+             "test_feed": self.test_feed,
              }[mode]()
         except Stopped:
             CTRL.set_status("Stopped")
@@ -250,6 +252,22 @@ class Engine:
         if extras.mondo_due():
             return "Mondo Chick"
         return None
+
+    def snap_hive(self):
+        from .tasks import bees
+        g = self.game
+        g.bring_to_front()
+        g.wait_for_game("hive picture")
+        bees.snap_hive(g)
+        CTRL.set_status("Click your bee in Nova")
+
+    def test_feed(self):
+        from .tasks import bees
+        g = self.game
+        g.bring_to_front()
+        g.wait_for_game("test feed")
+        ok = bees.feed(g, "Treat", 1)
+        CTRL.set_status("Test feed worked - check it went to the right bee" if ok else "Test feed didn't work - see the log")
 
     def check_inventory(self):
         g = self.game

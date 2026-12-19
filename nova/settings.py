@@ -102,6 +102,8 @@ DEFAULTS = {
     "memory_match": {"normal": False, "mega": False, "night": False, "extreme": False, "winter": False,
                      "tiers": [], "ignore": []},
     "loot": {"tiers": [], "ignore": []},
+    "bees": {"jelly_xy": None, "feed_xy": None, "jelly_locked": "", "level_method": "play", "treats_per_visit": 50,
+             "jelly_stop": {"mythic": True, "legendary": False, "event": True, "gifted": True}},
     "quests": {
         "enabled": False,
         "check_minutes": 5,

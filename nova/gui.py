@@ -899,13 +899,14 @@ class NovaWindow(Adw.ApplicationWindow):
                      "🐝 Vicious Bee, Commando Chick and Mondo Chick",
                      "🚀 Use field boosters", "🧠 Memory Match", "🎁 Use dispensers and the Wealth Clock",
                      "🌬️ Donate to the Wind Shrine", "🗣️ Talk to quest givers and hand quests in",
+                     "👑 Royal Jelly, feeding and levelling quests (on the bee you pick)",
                      "🔓 Do another giver's quests first when one needs an unlock (like the Translator)"):
             can.add_row(Adw.ActionRow(title=line))
         cant = Adw.ExpanderRow(title="What still needs you",
                                subtitle="Nova skips these quests and tells you in the Activity log")
         for line in ("👑 Boss fights: King Beetle, Tunnel Bear, Stump Snail, Coconut Crab",
                      "🌬️ Windy Bee objectives", "🤖 Robo Bear Challenge", "🌀 Using the red or blue portal",
-                     "🏅 Badges and stickers", "🍪 Feeding, levelling or hatching bees"):
+                     "🏅 Badges and stickers", "🥚 Hatching eggs"):
             cant.add_row(Adw.ActionRow(title=line))
         rules_btn = Gtk.Button(label="Open", valign=Gtk.Align.CENTER)
         rules_btn.add_css_class("flat")
@@ -922,11 +923,96 @@ class NovaWindow(Adw.ApplicationWindow):
                   spin_row("Re-read the quest log every (minutes)", q, "check_minutes", 1, 60, cast=int),
                   can, cant, rules_row),
             group("Quest givers", "Bears and everyone else. Turn on the ones you want.", *giver_rows),
+            self._bees_group(),
             group("Fields for colour quests", "Where to gather for \"collect white/blue/red pollen\" objectives.",
                   *[combo_row(f"{c.title()} pollen", q["color_fields"], c, FIELDS) for c in ("white", "blue", "red")]),
             group("Unlocks", "Things some quests need. Nova ticks them when it gets them; you can tick ones you already have.",
                   *unlock_rows),
             group("Last quest log read", None, log_label))
+
+    def _bees_group(self):
+        """Royal Jelly / feeding / levelling quests: which bee, and what Nova may do."""
+        b = SETTINGS["bees"]
+        rows = []
+
+        def pick_row(title, key, icon, sub_none):
+            xy = b.get(key)
+            row = Adw.ActionRow(title=title, subtitle=f"Picked (at {xy[0]}, {xy[1]} on your hive)" if xy else sub_none)
+            icon_prefix(row, icon)
+            btn = Gtk.Button(label="Pick bee", valign=Gtk.Align.CENTER)
+            btn.connect("clicked", lambda *_: self._start_pick(key))
+            row.add_suffix(btn)
+            return row
+        rows.append(pick_row("Royal Jelly bee", "jelly_xy", "royal_jelly",
+                             "Not picked - Royal Jelly quests are skipped. Pick your worst bee."))
+        if b.get("jelly_locked"):
+            r = Adw.ActionRow(title=f"Stopped: it rolled a {b['jelly_locked']}",
+                              subtitle="Nova won't jelly that bee again. Pick another bee to carry on.")
+            icon_prefix(r, "star_jelly"); rows.append(r)
+        stop = Adw.ExpanderRow(title="Stop using Royal Jelly if it rolls…", subtitle="So it never rolls away a good bee")
+        for k, label in (("mythic", "A Mythic bee"), ("legendary", "A Legendary bee"), ("event", "An Event bee"),
+                         ("gifted", "Any gifted bee")):
+            stop.add_row(switch_row(label, b["jelly_stop"], k))
+        rows.append(stop)
+        hist = STATE.data.get("jelly_history") or []
+        if hist:
+            rows.append(Adw.ActionRow(title="Last Royal Jelly rolls", subtitle=", ".join(
+                f"{'gifted ' if h['gifted'] else ''}{h['bee']}" for h in hist[-6:][::-1])))
+        rows.append(pick_row("Feeding bee", "feed_xy", "treat",
+                             "Not picked - uses the Royal Jelly bee. Feeding quests give it treats/berries."))
+        test = Adw.ActionRow(title="Test: feed 1 treat", subtitle="Checks Nova hits the right bee before any quest "
+                             "uses Royal Jelly")
+        icon_prefix(test, "treat")
+        tb = Gtk.Button(label="Test", valign=Gtk.Align.CENTER)
+        tb.connect("clicked", lambda *_: self.engine.start("test_feed"))
+        test.add_suffix(tb); rows.append(test)
+        rows.append(combo_row("Levelling quests", b, "level_method", ["play", "treats"],
+                              labels=["Just keep playing - bees level up as Nova goes",
+                                      "Feed treats to the feeding bee (checks your treats first)"]))
+        rows.append(spin_row("Treats per feeding", b, "treats_per_visit", 1, 500, step=5, cast=int))
+        return group("Bees for quests", "For Royal Jelly, feeding and levelling quests. Nova only ever uses items on "
+                     "the bee you pick, and reads the result before going on.", *rows)
+
+    def _start_pick(self, key):
+        from .tasks.bees import HIVE_SHOT
+        if self.engine.running:
+            self.toast("Stop the macro first"); return
+        before = HIVE_SHOT.stat().st_mtime if HIVE_SHOT.exists() else 0
+        self.engine.start("snap_hive")
+        state = {"n": 0}
+
+        def wait():
+            state["n"] += 1
+            if HIVE_SHOT.exists() and HIVE_SHOT.stat().st_mtime > before:
+                self._pick_dialog(key); return False
+            return state["n"] < 120
+        GLib.timeout_add_seconds(1, wait)
+
+    def _pick_dialog(self, key):
+        from .tasks.bees import HIVE_SHOT
+        tex = Gdk.Texture.new_from_filename(str(HIVE_SHOT))
+        pic = Gtk.Picture(paintable=tex, content_fit=Gtk.ContentFit.CONTAIN, hexpand=True, vexpand=True)
+        dlg = Adw.Dialog(title="Click the bee", content_width=1000, content_height=640)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        box.append(Adw.HeaderBar())
+        box.append(Gtk.Label(label="Click the bee Nova should use. Pick one you don't mind changing.", margin_bottom=4))
+        box.append(pic)
+        dlg.set_child(box)
+
+        def clicked(gesture, _n, x, y):
+            w, h = pic.get_width(), pic.get_height()
+            iw, ih = tex.get_width(), tex.get_height()
+            scale = min(w / iw, h / ih)
+            ox, oy = (w - iw * scale) / 2, (h - ih * scale) / 2
+            fx, fy = int((x - ox) / scale), int((y - oy) / scale)
+            if 0 <= fx < iw and 0 <= fy < ih:
+                SETTINGS["bees"][key] = [fx, fy]
+                if key == "jelly_xy":
+                    SETTINGS["bees"]["jelly_locked"] = ""
+                _save(); dlg.close(); self.build(show="quests")
+                CTRL.log("bee picked")
+        g = Gtk.GestureClick(); g.connect("pressed", clicked); pic.add_controller(g)
+        dlg.present(self)
 
     def open_rules_file(self):
         from .settings import CONFIG_DIR

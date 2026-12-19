@@ -273,10 +273,34 @@
   }
  },
  {
-  "match": "\\bfeed\\b.*\\b(?:treats?|bees?)\\b|\\blevel\\s+up\\b|\\bhatch\\b",
+  "match": "\\broyal\\s+jell(?:y|ies)\\b",
+  "action": {
+   "do": "jelly"
+  }
+ },
+ {
+  "match": "\\bfeed\\b.*\\b(?:treats?|blueberr\\w*|strawberr\\w*|pineapples?|sunflower\\s+seeds?|bitterberr\\w*|neonberr\\w*)\\b",
+  "action": {
+   "do": "feed"
+  }
+ },
+ {
+  "match": "\\blevel\\s+up\\b|\\breach\\s+level\\b|\\bbees?\\s+(?:to\\s+)?level\\b",
+  "action": {
+   "do": "level"
+  }
+ },
+ {
+  "match": "\\bfeed\\b.*\\bbees?\\b",
+  "action": {
+   "do": "feed"
+  }
+ },
+ {
+  "match": "\\bhatch\\b",
   "action": {
    "do": "manual",
-   "why": "feeding, levelling or hatching bees needs you"
+   "why": "hatching eggs needs you (Nova won't spend your eggs)"
   }
  },
  {
