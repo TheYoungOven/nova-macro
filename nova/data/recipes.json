@@ -1,0 +1,31 @@
+{
+ "_source": "op.gg Bee Swarm Simulator equipment list (op.gg/roblox/wiki/bee-swarm-simulator/equipment), read 2026-12-18. Blender recipes not included (no readable source).",
+ "items": {
+  "Petal Wand": {"shop": "Petal Shop", "honey": 1500000000, "materials": {"Spirit Petal": 1, "Star Jelly": 10, "Glitter": 25, "Enzymes": 75}},
+  "Petal Belt": {"shop": "Petal Shop", "honey": 15000000000, "materials": {"Spirit Petal": 1, "Star Jelly": 25, "Glitter": 50, "Glue": 100}},
+  "Porcelain Dipper": {"shop": "Mountain Top Shop", "honey": 150000000, "materials": {}},
+  "Diamond Mask": {"shop": "", "honey": 5000000000, "materials": {"Blue Extract": 250, "Oil": 150, "Glitter": 100, "Diamond Egg": 5, "Comforting Vial": 1}},
+  "Demon Mask": {"shop": "", "honey": 5000000000, "materials": {"Stinger": 500, "Red Extract": 250, "Enzymes": 150, "Glue": 100, "Invigorating Vial": 1}},
+  "Gummy Mask": {"shop": "Gummy Bear's Lair", "honey": 5000000000, "materials": {"Glue": 250, "Enzymes": 100, "Oil": 100, "Glitter": 100, "Satisfying Vial": 1}},
+  "Coconut Canister": {"shop": "Coconut Cave", "honey": 25000000000, "materials": {"Tropical Drink": 150, "Coconut": 250, "Red Extract": 150, "Blue Extract": 150, "Refreshing Vial": 2}},
+  "Tide Popper": {"shop": "Blue HQ", "honey": 2500000000000, "materials": {"Blue Extract": 1500, "Stinger": 150, "Tropical Drink": 150, "Swirled Wax": 75, "Super Smoothie": 50, "Comforting Vial": 3}},
+  "Dark Scythe": {"shop": "Red HQ", "honey": 2500000000000, "materials": {"Red Extract": 1500, "Stinger": 150, "Hard Wax": 100, "Caustic Wax": 50, "Super Smoothie": 50, "Invigorating Vial": 3}},
+  "Gummy Boots": {"shop": "", "honey": 100000000000, "materials": {"Glue": 500, "Glitter": 250, "Red Extract": 250, "Blue Extract": 250, "Motivating Vial": 1, "Satisfying Vial": 1}},
+  "Mondo Belt Bag": {"shop": "Mountain Top Shop", "honey": 12400000, "materials": {"Soft Wax": 1, "Pineapple": 150, "Sunflower Seed": 150, "Stinger": 10}},
+  "Coconut Clogs": {"shop": "Coconut Cave", "honey": 10000000000, "materials": {"Coconut": 150, "Tropical Drink": 50, "Glue": 100, "Oil": 100, "Refreshing Vial": 1}},
+  "Coconut Belt": {"shop": "Coconut Cave", "honey": 7500000000000, "materials": {"Coconut": 500, "Tropical Drink": 1500, "Purple Potion": 200, "Hard Wax": 200, "Turpentine": 3, "Refreshing Vial": 3}},
+  "Porcelain Port-O-Hive": {"shop": "Mountain Top Shop", "honey": 250000000, "materials": {"Glitter": 3, "Soft Wax": 3, "Moon Charm": 10}}
+ },
+ "sources": {
+  "Coconut": {"field": "Coconut", "collect": "coconutdis"},
+  "Pineapple": {"field": "Pineapple"},
+  "Sunflower Seed": {"field": "Sunflower"},
+  "Strawberry": {"field": "Strawberry", "collect": "strawberrydis"},
+  "Blueberry": {"field": "Blue Flower", "collect": "blueberrydis"},
+  "Stinger": {"task": "vicious"},
+  "Glue": {"collect": "gluedis"},
+  "Royal Jelly": {"collect": "royaljellydis"},
+  "Treat": {"collect": "treatdis"}
+ },
+ "inventory_images": {"Blueberry": "blueberry", "Strawberry": "strawberry", "Glitter": "glitter", "Royal Jelly": "royaljelly", "Gumdrops": "gumdrops"}
+}
