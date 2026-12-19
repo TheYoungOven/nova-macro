@@ -1,0 +1,147 @@
+{
+ "hive_day": {
+  "w": 22,
+  "h": 4,
+  "rgb": 13799180
+ },
+ "hive_night": {
+  "w": 22,
+  "h": 4,
+  "rgb": 12616192
+ },
+ "hive_day-altUI": {
+  "w": 22,
+  "h": 4,
+  "rgb": 9528583
+ },
+ "hive_night-altUI": {
+  "w": 22,
+  "h": 4,
+  "rgb": 8674304
+ },
+ "hive_day-gifted": {
+  "w": 22,
+  "h": 4,
+  "rgb": 12156419
+ },
+ "hive_night-gifted": {
+  "w": 22,
+  "h": 4,
+  "rgb": 11170816
+ },
+ "hive_noshadow-day": {
+  "w": 22,
+  "h": 4,
+  "rgb": 16757541
+ },
+ "hive_noshadow-night": {
+  "w": 22,
+  "h": 4,
+  "rgb": 6900224
+ },
+ "hive_noshadow-gifted": {
+  "w": 22,
+  "h": 4,
+  "rgb": 14916895
+ },
+ "hive_wing": {
+  "w": 22,
+  "h": 4,
+  "rgb": 10651205
+ },
+ "spawn_day": {
+  "w": 22,
+  "h": 4,
+  "rgb": 9665311
+ },
+ "spawn_night": {
+  "w": 22,
+  "h": 4,
+  "rgb": 7955989
+ },
+ "spawn_day-honey": {
+  "w": 22,
+  "h": 4,
+  "rgb": 12693077
+ },
+ "spawn_day-meteor": {
+  "w": 22,
+  "h": 4,
+  "rgb": 9796208
+ },
+ "spawn_day-snow": {
+  "w": 22,
+  "h": 4,
+  "rgb": 9996885
+ },
+ "spawn_day-snow-storm": {
+  "w": 22,
+  "h": 4,
+  "rgb": 12827813
+ },
+ "questbarinset": {
+  "w": 3,
+  "h": 25,
+  "rgb": 9880542
+ },
+ "questbartitle": {
+  "w": 3,
+  "h": 3,
+  "rgb": 15069431
+ },
+ "questbartitlebeesmas": {
+  "w": 3,
+  "h": 3,
+  "rgb": 4772972
+ },
+ "night_snow": {
+  "w": 5,
+  "h": 5,
+  "rgb": 1525791
+ },
+ "night_grass": {
+  "w": 5,
+  "h": 5,
+  "rgb": 1132317
+ },
+ "confirm_night_snow": {
+  "w": 10,
+  "h": 10,
+  "rgb": 5661803
+ },
+ "confirm_night_grass": {
+  "w": 10,
+  "h": 10,
+  "rgb": 1525791
+ },
+ "tunnelbearconfirm_1": {
+  "w": 25,
+  "h": 25,
+  "rgb": 8752783
+ },
+ "tunnelbearconfirm_2": {
+  "w": 25,
+  "h": 25,
+  "rgb": 2973195
+ },
+ "tunnelbearconfirm_3": {
+  "w": 25,
+  "h": 25,
+  "rgb": 11846083
+ },
+ "pBMHaste": {
+  "w": 10,
+  "h": 1,
+  "rgb": 15790320
+ },
+ "pBMMelody": {
+  "w": 3,
+  "h": 2,
+  "rgb": 2368548
+ },
+ "pBMHastePlus": {
+  "w": 20,
+  "h": 1,
+  "rgb": 15588172
+ }
+}

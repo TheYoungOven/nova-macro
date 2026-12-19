@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+build/
+dist/
+# in-game test output
+tests/*_out/
+tests/*.png

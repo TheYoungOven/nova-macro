@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Nova Macro
+GenericName=Bee Swarm Simulator Macro
+Comment=Honey gathering, bug runs, planters and Vicious Bee hunting for Bee Swarm Simulator on Linux
+Exec=nova-macro
+Icon=io.github.novamacro.Nova
+Terminal=false
+Categories=Game;Utility;
+Keywords=roblox;bee;swarm;macro;natro;sober;
+StartupWMClass=io.github.novamacro.Nova
