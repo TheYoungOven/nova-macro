@@ -858,8 +858,9 @@ class NovaWindow(Adw.ApplicationWindow):
                              "Discord has to be running on this computer.",
                   switch_row("Discord Rich Presence", d, "enabled"),
                   switch_row("Show honey stats", d, "show_honey_stats")),
-            group("About", f"Nova Macro {__version__} · GPL-3.0 · paths, patterns and much of the game logic come from "
-                           "Natro Macro (github.com/NatroTeam/NatroMacro). Hotkeys: F1 start, F2 pause, F3 stop."))
+            group("About", f"Nova Macro {__version__} by TheYoungOven · github.com/TheYoungOven/nova-macro\n"
+                           "GPL-3.0 · paths, patterns and much of the game logic come from Natro Macro "
+                           "(github.com/NatroTeam/NatroMacro). Hotkeys: F1 start, F2 pause, F3 stop."))
 
 
 class NovaApp(Adw.Application):

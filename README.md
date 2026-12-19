@@ -1,4 +1,6 @@
-# Nova Macro
+# Nova Macro 🐝
+
+**Made by [TheYoungOven](https://github.com/TheYoungOven).**
 
 A Linux macro for Roblox **Bee Swarm Simulator**, running in [Sober](https://sober.vinegarhq.org).
 It's built on [Natro Macro](https://github.com/NatroTeam/NatroMacro)'s paths and patterns, which Nova runs
@@ -42,10 +44,14 @@ through its own interpreter. On top of that it adds its own AI features and Disc
 - **Discord Rich Presence**, **reconnect**, and hotkeys **F1** start, **F2** pause, **F3** stop.
 
 ## Install
-```
-sudo apt install ./nova-macro_0.1.0_all.deb
-```
-Then open **Nova Macro** from your app menu.
+You need Linux with GNOME (Ubuntu, Fedora Workstation...) and Roblox through [Sober](https://sober.vinegarhq.org).
+
+1. Go to [**Releases**](https://github.com/TheYoungOven/nova-macro/releases/latest) and download the `.deb` file.
+2. Install it (change the path if it isn't in Downloads):
+   ```
+   sudo apt install ~/Downloads/nova-macro_*_all.deb
+   ```
+3. Open **Nova Macro** from your apps.
 
 ## First run
 1. Turn Shift Lock off in Bee Swarm. Sober can be windowed or fullscreen, and it doesn't have to be open:
@@ -66,5 +72,18 @@ is doing. Turn it off in **Settings → Discord**.
 packaging/build_deb.sh
 ```
 
+## Making your own version
+Nova is open source: you can use it, change it and share your own version. If you do:
+
+- **Credit me.** Keep "Nova Macro by TheYoungOven" (with a link to this page) in your README and in the app.
+  This is a requirement - see [NOTICE](NOTICE).
+- **Please get in touch first** by opening an [issue](https://github.com/TheYoungOven/nova-macro/issues).
+  That's a friendly request, not a legal rule, but I'd love to know what you're making.
+- Keep it open source under GPL-3.0, like Nova and Natro.
+
+Found a bug or want a feature? [Open an issue](https://github.com/TheYoungOven/nova-macro/issues).
+
 ## License
-GPL-3.0. Contains Natro Macro's paths, patterns, images and ported logic (GPL-3.0, © Natro Team).
+GPL-3.0 with an attribution term (see [NOTICE](NOTICE)). Contains Natro Macro's paths, patterns, images and ported
+logic (GPL-3.0, © Natro Team). Bee Swarm Simulator and its art belong to Onett; Nova isn't made by or affiliated
+with Onett or Roblox.

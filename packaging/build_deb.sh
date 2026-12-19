@@ -19,13 +19,16 @@ install -m 644 packaging/io.github.novamacro.Nova.svg "$PKG/usr/share/icons/hico
 install -m 644 packaging/60-nova-macro-uinput.rules "$PKG/usr/lib/udev/rules.d/"
 install -m 644 README.md "$PKG/usr/share/doc/nova-macro/README.md"
 cat > "$PKG/usr/share/doc/nova-macro/copyright" <<'TXT'
-Nova Macro - GPL-3.0-or-later.
+Nova Macro by TheYoungOven - https://github.com/TheYoungOven/nova-macro
+GPL-3.0 with an attribution term under section 7(b) (see NOTICE below).
 Includes path files, patterns, images and logic ported from Natro Macro
 (https://github.com/NatroTeam/NatroMacro), Copyright Natro Team, GPL-3.0.
 On Debian systems the full text of the GNU General Public License version 3
 can be found in /usr/share/common-licenses/GPL-3. Natro's license file is also
 shipped at /usr/lib/nova-macro/nova/data/natro/LICENSE.md
+
 TXT
+cat NOTICE >> "$PKG/usr/share/doc/nova-macro/copyright"
 printf "nova-macro (%s) unstable; urgency=low\n\n  * Release %s.\n\n -- Nova Macro <nova-macro@users.noreply.github.com>  %s\n" "$VERSION" "$VERSION" "$(date -R)" | gzip -9n > "$PKG/usr/share/doc/nova-macro/changelog.gz"
 SIZE=$(du -sk "$PKG/usr" | cut -f1)
 cat > "$PKG/DEBIAN/control" <<CTL
