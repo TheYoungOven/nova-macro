@@ -15,7 +15,30 @@ from .core.control import CTRL
 from .settings import SETTINGS, STATE
 
 
+class _Pipe:
+    """Windows: Discord listens on a named pipe; give it the socket methods Presence uses."""
+
+    def __init__(self, path):
+        self.f = open(path, "r+b", buffering=0)
+
+    def settimeout(self, _t):
+        pass
+
+    def sendall(self, data):
+        self.f.write(data)
+
+    def recv(self, n):
+        return self.f.read(n)
+
+    def close(self):
+        self.f.close()
+
+
 def _socket_paths():
+    if os.name == "nt":
+        for i in range(10):
+            yield rf"\\?\pipe\discord-ipc-{i}"
+        return
     base = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
     for sub in ("", "app/com.discordapp.Discord", "app/dev.vencord.Vesktop", "snap.discord", ".flatpak/com.discordapp.Discord/xdg-run"):
         for i in range(10):
@@ -88,11 +111,14 @@ class Presence:
 
     def _connect(self, client_id):
         for path in _socket_paths():
-            if os.path.exists(path):
+            if os.name == "nt" or os.path.exists(path):
                 try:
-                    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-                    s.settimeout(5)
-                    s.connect(path)
+                    if os.name == "nt":
+                        s = _Pipe(path)
+                    else:
+                        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                        s.settimeout(5)
+                        s.connect(path)
                     self.sock = s
                     reply = self._send(0, {"v": 1, "client_id": client_id})
                     if reply.get("evt") == "READY":

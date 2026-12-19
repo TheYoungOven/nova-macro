@@ -5,7 +5,8 @@ import os
 import threading
 from pathlib import Path
 
-CONFIG_DIR = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "nova-macro"
+CONFIG_DIR = (Path(os.environ.get("APPDATA", Path.home())) if os.name == "nt"
+              else Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))) / "nova-macro"
 SETTINGS_FILE = CONFIG_DIR / "settings.json"
 STATE_FILE = CONFIG_DIR / "state.json"
 DATA = Path(__file__).resolve().parent / "data"

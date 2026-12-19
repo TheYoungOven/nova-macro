@@ -6,6 +6,10 @@ night detection, chat-based Vicious Bee detection and monster health bars."""
 import json
 import random
 import subprocess
+
+from .core.platform import IS_WINDOWS, GAME_APP
+if IS_WINDOWS:
+    from .core import win
 import time
 import urllib.request
 from pathlib import Path
@@ -88,6 +92,10 @@ class Game:
     def client(self):
         """(x, y, w, h) of the game inside the captured screen. Fullscreen Sober = the whole screen;
         a maximised window loses GNOME's title bar on top and the dock at the bottom."""
+        if self._client is None and IS_WINDOWS:     # Windows captures just the Roblox game area
+            self.scr.grab()
+            self._client = (0, 0, *self.scr.size)
+            self.io.origin = (0, 0)
         if self._client is None:
             self._client = find_client(self.scr.grab())
             self.io.origin = self._client[:2]
@@ -123,8 +131,12 @@ class Game:
         Returns True when the game is showing."""
         if not self.game_visible():
             if not self.roblox_running():
-                CTRL.log("Sober isn't open - starting it and joining Bee Swarm")
+                CTRL.log(f"{GAME_APP} isn't open - starting it and joining Bee Swarm")
                 self.join()
+            elif IS_WINDOWS:
+                CTRL.log("Bringing Roblox to the front")
+                self.io.release_all()
+                win.bring_to_front(); CTRL.sleep(1)
             else:
                 CTRL.log("Bringing Sober to the front")
                 self.io.release_all()
@@ -157,7 +169,7 @@ class Game:
         self.io.release_all()
         if self.bring_to_front():
             return
-        CTRL.set_status("Bring Sober (Bee Swarm) to the front - Nova is waiting" + (f" to {why}" if why else ""))
+        CTRL.set_status(f"Bring {GAME_APP} (Bee Swarm) to the front - Nova is waiting" + (f" to {why}" if why else ""))
         while not self.game_visible():
             CTRL.sleep(1)
             self._client = None          # the window may have moved or gone fullscreen
@@ -644,10 +656,14 @@ class Game:
 
     # ------------------------------------------------------------------ Roblox (Sober) control
     def roblox_running(self):
+        if IS_WINDOWS:
+            return win.roblox_running()
         out = subprocess.run(["flatpak", "ps", "--columns=application"], capture_output=True, text=True).stdout
         return SETTINGS["general"]["sober_app_id"] in out
 
     def close_roblox(self):
+        if IS_WINDOWS:
+            win.close_roblox(); CTRL.sleep(2); return
         subprocess.run(["flatpak", "kill", SETTINGS["general"]["sober_app_id"]],
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         CTRL.sleep(2)
@@ -667,8 +683,11 @@ class Game:
             if job_id:
                 uri += f"&gameInstanceId={job_id}"
         CTRL.set_status("Joining Bee Swarm Simulator")
-        subprocess.Popen(["flatpak", "run", g["sober_app_id"], uri],
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if IS_WINDOWS:
+            win.open_uri(uri)
+        else:
+            subprocess.Popen(["flatpak", "run", g["sober_app_id"], uri],
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         stat("servers")
         self.wait_loaded()
         self.hive_confirmed = False

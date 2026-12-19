@@ -177,3 +177,25 @@ class Hotkeys:
                         CTRL.log("hotkey error:", ex)
         except OSError:
             pass
+
+
+WATCH_CODES = {"w": E.KEY_W, "a": E.KEY_A, "s": E.KEY_S, "d": E.KEY_D, "space": E.KEY_SPACE, ",": E.KEY_COMMA,
+               ".": E.KEY_DOT, "pageup": E.KEY_PAGEUP, "pagedown": E.KEY_PAGEDOWN, "i": E.KEY_I, "o": E.KEY_O,
+               "shift": E.KEY_LEFTSHIFT, "f4": E.KEY_F4, "f5": E.KEY_F5}
+
+
+def watch_keys(callback, stop):
+    """Call callback(name, pressed) for the keys in WATCH_CODES on your real keyboards until stop is set."""
+    names = {v: k for k, v in WATCH_CODES.items()}
+
+    def run(dev):
+        try:
+            for ev in dev.read_loop():
+                if stop.is_set():
+                    return
+                if ev.type == E.EV_KEY and ev.value != 2 and ev.code in names:
+                    callback(names[ev.code], bool(ev.value))
+        except OSError:
+            pass
+    for dev in real_keyboards():
+        threading.Thread(target=run, args=(dev,), daemon=True).start()

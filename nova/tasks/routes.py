@@ -8,16 +8,12 @@ import json
 import threading
 import time
 
-from evdev import ecodes as E
-
 from ..core.control import CTRL
-from ..core.inputs import real_keyboards
+from ..core.platform import watch_keys
 from ..settings import CONFIG_DIR, SETTINGS
 
 ROUTES = CONFIG_DIR / "routes"
-RECORDED = {E.KEY_W: "w", E.KEY_A: "a", E.KEY_S: "s", E.KEY_D: "d", E.KEY_SPACE: "space",
-            E.KEY_COMMA: ",", E.KEY_DOT: ".", E.KEY_PAGEUP: "pageup", E.KEY_PAGEDOWN: "pagedown",
-            E.KEY_I: "i", E.KEY_O: "o", E.KEY_LEFTSHIFT: "shift"}
+RECORDED = {"w", "a", "s", "d", "space", ",", ".", "pageup", "pagedown", "i", "o", "shift"}
 MOVE_KEYS = {"w", "a", "s", "d"}
 
 
@@ -34,23 +30,14 @@ def record(game, name, timeout=600):
     events, start, finish = [], threading.Event(), threading.Event()
     state = {"t0": None}
 
-    def watch(dev):
-        try:
-            for ev in dev.read_loop():
-                if finish.is_set():
-                    return
-                if ev.type != E.EV_KEY or ev.value == 2:
-                    continue
-                if ev.code == E.KEY_F4 and ev.value == 1:
-                    start.set(); continue
-                if ev.code == E.KEY_F5 and ev.value == 1 and state["t0"] is not None:
-                    finish.set(); return
-                if state["t0"] is not None and ev.code in RECORDED:
-                    events.append((round(time.monotonic() - state["t0"], 4), RECORDED[ev.code], ev.value))
-        except OSError:
-            pass
-    for dev in real_keyboards():
-        threading.Thread(target=watch, args=(dev,), daemon=True).start()
+    def on_key(name, pressed):
+        if name == "f4" and pressed:
+            start.set(); return
+        if name == "f5" and pressed and state["t0"] is not None:
+            finish.set(); return
+        if state["t0"] is not None and name in RECORDED:
+            events.append((round(time.monotonic() - state["t0"], 4), name, int(pressed)))
+    watch_keys(on_key, finish)
 
     CTRL.set_status(f"Teaching '{label(name)}': go into Roblox and press F4 to start")
     t_wait = time.monotonic()

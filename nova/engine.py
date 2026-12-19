@@ -4,7 +4,7 @@ import time
 import traceback
 
 from .core.control import CTRL, Stopped
-from .core.screen import Screen, ScreenError
+from .core.platform import Screen, ScreenError
 from .settings import SETTINGS, STATE, last, mark
 from . import crafting
 from .game import Game, Lost

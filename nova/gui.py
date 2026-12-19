@@ -1190,7 +1190,7 @@ class NovaApp(Adw.Application):
         from gi.repository import Gdk
         Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
 
-        from .core.inputs import Inputs, Hotkeys
+        from .core.platform import Inputs, Hotkeys
         from .engine import Engine
         from .discord import Presence
         try:
